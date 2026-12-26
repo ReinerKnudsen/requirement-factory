@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Klärung</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/style.css">
+<script type="module" src="/app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <nav id="tabs" class="tabs" role="tablist" aria-label="Features"></nav>
+  <button id="start-feature" class="quiet" hidden>Feature starten</button>
+  <label id="finished-choice" class="finished-choice" hidden><input id="show-finished" type="checkbox"> <span id="finished-label"></span></label>
+</header>
+<p id="error" class="error" role="alert" hidden></p>
+
+<main id="setup" class="setup" hidden>
+  <h1>Persönlichen Zugang einrichten</h1>
+  <p id="token-rejected" class="doubts" hidden></p>
+  <p>Die Klärungs-UI schreibt deine Antworten unter deinem eigenen Namen. Dafür braucht sie einmalig einen Token
+     deines persönlichen Kontos. Der Bot hat seinen eigenen Token und bleibt davon getrennt.</p>
+  <ol id="setup-steps"></ol>
+  <form id="token-form">
+    <label for="token">Token</label>
+    <div class="row"><input id="token" type="password" autocomplete="off" spellcheck="false" required><button class="primary">Prüfen und speichern</button></div>
+  </form>
+  <p class="hint">Gespeichert wird er nur auf diesem Rechner in <code id="token-file"></code>. Git ignoriert diese Datei.</p>
+</main>
+
+<main id="empty" class="setup" hidden>
+  <h1>Kein Feature in Klärung</h1>
+  <p id="only-finished" hidden>Alle Features sind abgeschlossen. Mit „Abgeschlossene zeigen“ oben blendest du sie ein.</p>
+  <p>Hier erscheint jedes offene Issue, das ein RE-Label trägt. Mit „Feature starten“ oben
+     übergibst du ein Issue an den Analysten, dann bekommt es hier einen Tab.</p>
+</main>
+
+<main id="workspace" class="workspace" hidden>
+  <section id="talk" class="talk" aria-label="Dialog">
+    <div class="feature-line"><div><h1 id="title"></h1><span id="phase"></span></div><div class="feature-actions"><a id="source" target="_blank" rel="noopener noreferrer"></a><button id="next-step" class="secondary" hidden></button></div></div>
+    <div id="contributions" class="contributions" tabindex="0" aria-label="Beiträge"></div>
+    <div id="divider" class="divider" role="separator" aria-orientation="horizontal" aria-label="Höhe des Antwortfelds" tabindex="0"></div>
+    <form id="answer-form" class="answer">
+      <div class="answer-head"><label for="answer">Deine Antwort</label><div id="chips" class="chips"></div></div>
+      <ul id="notes" class="notes" aria-label="Anmerkungen" hidden></ul>
+      <textarea id="answer" spellcheck="true" lang="de"></textarea>
+      <div class="answer-foot"><p id="notice" class="hint" role="status"></p><button type="button" id="keep-editing" class="quiet" hidden>Weiter ausfüllen</button><button id="send" class="primary">Antwort senden</button></div>
+    </form>
+  </section>
+  <section id="chat" class="chat" aria-label="Übergreifender Chat" hidden>
+    <div class="feature-line"><div><h1>Übergreifend</h1></div><div class="feature-actions"><button id="chat-reset" class="quiet" hidden>Neues Gespräch</button></div></div>
+    <div id="chat-messages" class="contributions" tabindex="0" aria-label="Gespräch" aria-live="polite"></div>
+    <form id="chat-form" class="chat-form">
+      <textarea id="chat-question" aria-label="Deine Frage" placeholder="Frage zu allen Features" spellcheck="true" lang="de"></textarea>
+      <div class="answer-foot"><p class="hint">Enter sendet, Umschalt+Enter beginnt eine neue Zeile.</p><button type="button" id="chat-stop" class="quiet" hidden>Abbrechen</button><button id="chat-send" class="primary" disabled>Fragen</button></div>
+    </form>
+  </section>
+  <aside id="draft-pane" class="draft-pane" aria-label="Konzept und PBIs">
+    <button id="pane-feature" class="pane-feature" hidden></button>
+    <div class="pane-head">
+      <div class="documents" role="tablist" aria-label="Dokumente">
+        <button id="show-draft" class="document-tab" role="tab" aria-controls="draft">Konzept</button>
+        <button id="show-pbis" class="document-tab" role="tab" aria-controls="pbis">PBIs</button>
+      </div>
+      <button id="toggle-draft" class="toggle" aria-expanded="true"></button>
+    </div>
+    <div id="draft" class="draft" role="tabpanel" aria-labelledby="show-draft" tabindex="0"></div>
+    <div id="pbis" class="draft" role="tabpanel" aria-labelledby="show-pbis" tabindex="0" hidden></div>
+  </aside>
+</main>
+
+<button id="add-note" class="primary add-note" hidden>Anmerken</button>
+
+<dialog id="note-dialog" aria-labelledby="note-place">
+  <form id="note-form" method="dialog">
+    <h2 id="note-place"></h2>
+    <blockquote id="note-quote"></blockquote>
+    <textarea id="note-comment" aria-label="Deine Anmerkung" placeholder="Deine Anmerkung" spellcheck="true" lang="de" required></textarea>
+    <p id="note-reader" class="hint"></p>
+    <div class="dialog-actions"><button type="button" id="note-cancel" class="quiet">Abbrechen</button><button class="primary">Anmerkung übernehmen</button></div>
+  </form>
+</dialog>
+
+<dialog id="step-dialog" aria-labelledby="step-title">
+  <h2 id="step-title"></h2>
+  <p id="step-effect"></p>
+  <p id="step-consequence"></p>
+  <ul id="step-doubts" class="doubts"></ul>
+  <p class="hint">Gesetzt wird das Label <code id="step-label"></code>.</p>
+  <div class="dialog-actions"><button id="step-cancel" class="quiet">Abbrechen</button><button id="step-confirm" class="primary"></button></div>
+</dialog>
+
+<dialog id="start-dialog" aria-labelledby="start-title">
+  <h2 id="start-title">Feature starten</h2>
+  <p id="start-effect"></p>
+  <ul id="start-list" class="start-list"></ul>
+  <div class="dialog-actions"><button id="start-cancel" class="quiet">Schließen</button></div>
+</dialog>
+</body>
+</html>

@@ -1,0 +1,248 @@
+# Requirement Factory: startet die Worker eines Feature-Issues.
+# - Ein Mensch setzt RE-Eingang: Der Analyst beginnt die Analyse.
+# - Ein Mensch beantwortet in RE-Analyse eine Frage ("F1.2: ..."): Der Analyst setzt fort.
+# - Ein Mensch kommentiert in RE-Umfang-zur-Sichtung: Das Feature geht zurück in die Analyse.
+# - Ein Mensch setzt RE-Umfang-bestaetigt: Das Feature ist zur Ausarbeitung freigegeben,
+#   der Requirements Designer schreibt PBIs und Akzeptanzkriterien (DEC-018).
+# - In RE-Design fragt der Designer den Analysten ("D1.1: ...") und umgekehrt kommt die
+#   Antwort zurück: Der jeweils andere Worker startet (höchstens 3 Runden ohne Menschen).
+# - Ein Kommentar des RE in RE-Design startet die Überarbeitung durch den Designer.
+# - Ein Mensch setzt RE-Ausarbeitung-bestaetigt: Der Dispatcher merged den Design-PR, die
+#   Ausarbeitung ist festgeschrieben, der Analyst gleicht das Konzept im Issue daran an.
+#   Merged der RE den Design-PR selbst, geschieht dasselbe.
+# - Nach jedem Workerlauf prüft der zweite Job, ob der Integrator gebraucht wird: sofort nach
+#   Feature-übergreifender Arbeit, sonst nach drei fertigen Features (DEC-020). Seine
+#   Änderungshinweise sind Kommentare und starten den angesprochenen Worker im jeweiligen Issue.
+# Von der Factory-Initialisierung geschrieben. Factory-Repository und Commit liest der Lauf
+# aus factory.md, damit ein Factory-Update hier nichts ändern muss.
+# Einrichtung und nötige Freigaben: label-automatisierung.md im Factory-Repository.
+name: RE-Analyst, Requirements Designer und Integrator
+
+on:
+  issues:
+    types: [labeled]
+  issue_comment:
+    types: [created]
+  pull_request:
+    types: [closed]
+
+# Das Bot-Token liegt im Secret __SECRET__ (GitHub verbietet Secret-Namen, die mit GITHUB_ beginnen).
+# Der eingebaute GITHUB_TOKEN braucht nichts: Issue-Zugriffe und Pushes laufen über den Bot.
+permissions: {}
+
+jobs:
+  analyst:
+    # Höchstens ein Workerlauf pro Issue zur selben Zeit; weitere warten der Reihe nach.
+    concurrency:
+      group: re-analyst-${{ github.event.issue.number || github.event.pull_request.head.ref }}
+      cancel-in-progress: false
+    outputs:
+      started: ${{ steps.check.outputs.start }}
+    # Grobe Vorauswahl. Die genaue Prüfung macht der Dispatcher über die GitHub-API:
+    # Erstlauf nur bei menschlichem RE-Eingang als einziger Phase, Fortsetzung nur in
+    # RE-Analyse und nur bei einer Antwort mit Fragen-ID nach dem letzten Bot-Beitrag
+    # (in RE-Umfang-zur-Sichtung genügt jeder Kommentar eines Menschen),
+    # Designer nur bei menschlichem RE-Umfang-bestaetigt als einziger Phase, Bot-Dialog
+    # nur in RE-Design bei einer markierten Rückfrage oder Antwort des Bots; ein Kommentar
+    # eines Menschen in RE-Design startet die Überarbeitung durch den Designer. Bei einem
+    # angenommenen Feature startet nur ein offener Änderungshinweis des Integrators etwas.
+    # Der Bot schreibt mit einem eigenen Token, deshalb lösen seine Kommentare Workflows aus.
+    if: >
+      (github.event_name == 'issues' && github.event.sender.type == 'User' &&
+       (github.event.label.name == 'RE-Eingang' || github.event.label.name == 'RE-Umfang-bestaetigt' ||
+        github.event.label.name == 'RE-Ausarbeitung-bestaetigt')) ||
+      (github.event_name == 'issue_comment' && !github.event.issue.pull_request &&
+       github.event.comment.user.type == 'User' &&
+       (contains(github.event.issue.labels.*.name, 'RE-Analyse') ||
+        contains(github.event.issue.labels.*.name, 'RE-Umfang-zur-Sichtung') ||
+        contains(github.event.issue.labels.*.name, 'RE-Design') ||
+        contains(github.event.issue.labels.*.name, 'RE-Ausarbeitung-bestaetigt'))) ||
+      (github.event_name == 'pull_request' && github.event.pull_request.merged &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       contains(github.event.pull_request.head.ref, 're-design-'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Fachrepo als Bot auschecken
+        uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.__SECRET__ }}
+          fetch-depth: 0
+          # Nach einem Merge den Default-Branch statt des PR-Stands auschecken.
+          ref: ${{ github.event_name == 'pull_request' && github.event.repository.default_branch || '' }}
+
+      - name: Factory im gebundenen Stand holen
+        shell: python3 {0}
+        run: |
+          import os, re, subprocess
+          text = open('factory.md', encoding='utf-8').read()
+          rows = dict(re.findall(r'^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|', text, re.M))
+          url, commit = rows['Factory-Repository'], rows['Verwendeter Factory-Commit']
+          ssh = re.fullmatch(r'(?:ssh://)?git@github\.com[:/](.+?)(?:\.git)?', url)
+          if ssh:  # ein SSH-Remote vom Arbeitsplatz; der Runner liest öffentlich über HTTPS
+              url = f'https://github.com/{ssh[1]}'
+          if not re.fullmatch(r'[0-9a-f]{40}', commit):
+              raise SystemExit('factory.md: Verwendeter Factory-Commit ist keine vollständige Commit-ID.')
+          target = os.path.join(os.environ['RUNNER_TEMP'], 'factory')
+          subprocess.run(['git', 'clone', '--quiet', url, target], check=True)
+          subprocess.run(['git', '-C', target, 'checkout', '--quiet', '--detach', commit], check=True)
+
+      - name: Bot-Zugang als .env.analyst ablegen
+        env:
+          TOKEN: ${{ secrets.__SECRET__ }}
+        run: |
+          umask 077
+          printf '__TOKEN_VAR__=%s\n' "$TOKEN" > .env.analyst
+          git check-ignore -q .env.analyst || echo '.env.analyst' >> .git/info/exclude
+
+      - name: Prüfen, ob ein Lauf nötig ist
+        id: check
+        run: |
+          set +e
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            set -- --branch "$HEAD_REF" --event "$MERGE_SHA" merged
+          else
+            set -- --issue "$ISSUE" "$OPERATION"
+          fi
+          python3 "$RUNNER_TEMP/factory/scripts/factory_dispatch.py" --project-root "$GITHUB_WORKSPACE" --check "$@"
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "start=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -eq 3 ]; then
+            echo "Kein Lauf nötig (z. B. Kommentar ohne Fragen-ID oder Bot-Beitrag ohne Rückfrage)."
+          else
+            exit "$code"
+          fi
+        env:
+          # run: Erstanalyse, design: Designer nach Freigabe, accept: Ausarbeitung annehmen und mergen,
+          # consult: Bot-Dialog und Hinweise des Integrators, answer: Fortsetzung
+          OPERATION: ${{ github.event_name == 'issues' && (github.event.label.name == 'RE-Eingang' && 'run' || (github.event.label.name == 'RE-Ausarbeitung-bestaetigt' && 'accept' || 'design')) || ((contains(github.event.issue.labels.*.name, 'RE-Design') || contains(github.event.issue.labels.*.name, 'RE-Ausarbeitung-bestaetigt')) && 'consult' || 'answer') }}
+          # Beim Merge eines Design-PR: Branch und Merge-Commit; der Dispatcher liest daraus das Issue.
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          ISSUE: ${{ github.event.issue.number }}
+
+      - name: Git-Identität des Bots setzen
+        if: steps.check.outputs.start == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.__SECRET__ }}
+        run: |
+          login=$(gh api user --jq .login)
+          id=$(gh api user --jq .id)
+          git config user.name "$login"
+          git config user.email "${id}+${login}@users.noreply.github.com"
+
+      - name: KI-Engine installieren
+        if: steps.check.outputs.start == 'true'
+        run: |
+          engine=$(jq -r '.engine // "codex"' factory-source.json)
+          case "$engine" in
+            # Neuere npm-Versionen führen Installationsskripte nur nach Freigabe aus; ohne das
+            # Skript fehlt das Programm von Claude Code, und der Worker scheitert sofort.
+            claude) npm install --global --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code && claude --version ;;
+            codex)  npm install --global --allow-scripts=@openai/codex @openai/codex && codex --version ;;
+            *) echo "Unbekannte engine in factory-source.json: $engine"; exit 1 ;;
+          esac
+
+      - name: Worker starten
+        if: steps.check.outputs.start == 'true'
+        env:
+          # run: Erstanalyse, design: Designer nach Freigabe, accept: Ausarbeitung annehmen und mergen,
+          # consult: Bot-Dialog und Hinweise des Integrators, answer: Fortsetzung
+          OPERATION: ${{ github.event_name == 'issues' && (github.event.label.name == 'RE-Eingang' && 'run' || (github.event.label.name == 'RE-Ausarbeitung-bestaetigt' && 'accept' || 'design')) || ((contains(github.event.issue.labels.*.name, 'RE-Design') || contains(github.event.issue.labels.*.name, 'RE-Ausarbeitung-bestaetigt')) && 'consult' || 'answer') }}
+          # Beim Merge eines Design-PR: Branch und Merge-Commit; der Dispatcher liest daraus das Issue.
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          ISSUE: ${{ github.event.issue.number }}
+          # Nur der Schlüssel der gewählten Engine muss gesetzt sein; leere werden ignoriert.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+        run: |
+          if [ "$GITHUB_EVENT_NAME" = pull_request ]; then
+            set -- --branch "$HEAD_REF" --event "$MERGE_SHA" merged
+          else
+            set -- --issue "$ISSUE" "$OPERATION"
+          fi
+          python3 "$RUNNER_TEMP/factory/scripts/factory_dispatch.py" \
+            --project-root "$GITHUB_WORKSPACE" --worktrees-root "$RUNNER_TEMP/worktrees" "$@"
+
+  integrator:
+    # Nur nach einem echten Workerlauf, auch nach einem fehlgeschlagenen. Eigene Kommentare des
+    # Integrators starten ihn dadurch nicht erneut. Ein Lauf im Projekt zur selben Zeit; er
+    # betrachtet immer alles Wartende, deshalb darf ein neuerer wartender Lauf den älteren ersetzen.
+    needs: analyst
+    if: ${{ !cancelled() && needs.analyst.outputs.started == 'true' }}
+    concurrency:
+      group: re-integrator
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Fachrepo als Bot auschecken
+        uses: actions/checkout@v5
+        with:
+          token: ${{ secrets.__SECRET__ }}
+          fetch-depth: 0
+          ref: ${{ github.event.repository.default_branch }}
+
+      - name: Factory im gebundenen Stand holen
+        shell: python3 {0}
+        run: |
+          import os, re, subprocess
+          text = open('factory.md', encoding='utf-8').read()
+          rows = dict(re.findall(r'^\|\s*([^|]+?)\s*\|\s*([^|]+?)\s*\|', text, re.M))
+          url, commit = rows['Factory-Repository'], rows['Verwendeter Factory-Commit']
+          ssh = re.fullmatch(r'(?:ssh://)?git@github\.com[:/](.+?)(?:\.git)?', url)
+          if ssh:  # ein SSH-Remote vom Arbeitsplatz; der Runner liest öffentlich über HTTPS
+              url = f'https://github.com/{ssh[1]}'
+          if not re.fullmatch(r'[0-9a-f]{40}', commit):
+              raise SystemExit('factory.md: Verwendeter Factory-Commit ist keine vollständige Commit-ID.')
+          target = os.path.join(os.environ['RUNNER_TEMP'], 'factory')
+          subprocess.run(['git', 'clone', '--quiet', url, target], check=True)
+          subprocess.run(['git', '-C', target, 'checkout', '--quiet', '--detach', commit], check=True)
+
+      - name: Bot-Zugang als .env.analyst ablegen
+        env:
+          TOKEN: ${{ secrets.__SECRET__ }}
+        run: |
+          umask 077
+          printf '__TOKEN_VAR__=%s\n' "$TOKEN" > .env.analyst
+          git check-ignore -q .env.analyst || echo '.env.analyst' >> .git/info/exclude
+
+      - name: Prüfen, ob der Integrator gebraucht wird
+        id: check
+        run: |
+          set +e
+          python3 "$RUNNER_TEMP/factory/scripts/factory_dispatch.py" --project-root "$GITHUB_WORKSPACE" --check integrate
+          code=$?
+          set -e
+          if [ "$code" -eq 0 ]; then
+            echo "start=true" >> "$GITHUB_OUTPUT"
+          elif [ "$code" -ne 3 ]; then
+            exit "$code"
+          fi
+
+      - name: KI-Engine installieren
+        if: steps.check.outputs.start == 'true'
+        run: |
+          engine=$(jq -r '.engine // "codex"' factory-source.json)
+          case "$engine" in
+            # Neuere npm-Versionen führen Installationsskripte nur nach Freigabe aus; ohne das
+            # Skript fehlt das Programm von Claude Code, und der Worker scheitert sofort.
+            claude) npm install --global --allow-scripts=@anthropic-ai/claude-code @anthropic-ai/claude-code && claude --version ;;
+            codex)  npm install --global --allow-scripts=@openai/codex @openai/codex && codex --version ;;
+            *) echo "Unbekannte engine in factory-source.json: $engine"; exit 1 ;;
+          esac
+
+      - name: Integrator starten
+        if: steps.check.outputs.start == 'true'
+        env:
+          # Nur der Schlüssel der gewählten Engine muss gesetzt sein; leere werden ignoriert.
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          CLAUDE_CODE_OAUTH_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          CODEX_API_KEY: ${{ secrets.CODEX_API_KEY }}
+        run: |
+          python3 "$RUNNER_TEMP/factory/scripts/factory_dispatch.py" \
+            --project-root "$GITHUB_WORKSPACE" --worktrees-root "$RUNNER_TEMP/worktrees" integrate
