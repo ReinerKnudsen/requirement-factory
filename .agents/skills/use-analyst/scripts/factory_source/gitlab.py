@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime
 import json
+import time
 from urllib.error import HTTPError, URLError
 from urllib.parse import quote, urlencode, urlsplit
 from urllib.request import Request
@@ -13,6 +14,19 @@ from .model import BOT, HUMAN, Actor
 
 # GitLab keeps the draft state of a merge request in its title.
 DRAFT = 'Draft: '
+# detailed_merge_status: GitLab checks a merge request in the background, also right after the draft ends.
+STILL_CHECKING = {'unchecked', 'checking', 'preparing', 'approvals_syncing', 'draft_status', 'ci_still_running'}
+MERGE_OBSTACLES = {
+    'ci_still_running': 'Die Pipeline läuft noch.',
+    'ci_must_pass': 'Die Pipeline muss zuerst erfolgreich sein.',
+    'conflict': 'Es gibt einen Konflikt mit dem Hauptbranch.',
+    'need_rebase': 'Der Branch muss zuerst auf den Hauptbranch aktualisiert werden (Rebase).',
+    'not_approved': 'Das Projekt verlangt eine Freigabe (Approval) des Merge Requests durch eine Person.',
+    'requested_changes': 'Eine Person hat im Merge Request Änderungen verlangt.',
+    'discussions_not_resolved': 'Im Merge Request sind noch Diskussionen offen.',
+    'status_checks_must_pass': 'Externe Prüfungen des Projekts müssen zuerst erfolgreich sein.',
+}
+MERGE_WAIT, MERGE_PAUSE = 300, 5  # seconds
 
 
 def project_location(url):
@@ -199,8 +213,25 @@ class GitLabConnector(Connector):
         title = found[0].get('title') or ''
         if title.startswith(DRAFT):
             self.call('PUT', path, {'title': title.removeprefix(DRAFT)})
-        self.call('PUT', path + '/merge', {})
+        try:
+            self._wait_until_mergeable(path)
+            self.call('PUT', path + '/merge', {})
+        except AccessError:  # still under review, so nobody merges it by accident
+            if title.startswith(DRAFT):
+                self.call('PUT', path, {'title': title})
+            raise
         return found[0]['web_url']
+
+    def _wait_until_mergeable(self, path):
+        """GitLab refuses a merge while it still checks; everything else needs a person and is named."""
+        for remaining in range(MERGE_WAIT // MERGE_PAUSE, -1, -1):
+            request = self.call('GET', path)
+            status = request.get('detailed_merge_status') if isinstance(request, dict) else None
+            if status in (None, 'mergeable'):  # None: a GitLab before 15.6; the merge call itself decides
+                return
+            if status not in STILL_CHECKING or not remaining:
+                raise AccessError(MERGE_OBSTACLES.get(status, f'GitLab meldet den Merge Request als nicht mergebar ({status}).'))
+            time.sleep(MERGE_PAUSE)
 
     def setup_labels(self):
         """Create the missing phase labels of the repository; existing ones keep colour and text."""

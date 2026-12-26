@@ -132,7 +132,8 @@ class GitHubConnector(Connector):
         return {'iid': issue['number'], 'title': issue.get('title'), 'description': issue.get('body') or '',
                 'state': 'opened' if issue.get('state') == 'open' else 'closed', 'web_url': issue.get('html_url'),
                 'labels': [label['name'] for label in issue.get('labels') or [] if isinstance(label, dict)],
-                'updated_at': issue.get('updated_at')}
+                'assignees': [{'username': person.get('login')} for person in issue.get('assignees') or []],
+                'user_notes_count': issue.get('comments'), 'updated_at': issue.get('updated_at')}
 
     def show(self, iid):
         return self._normalize(self._raw_issue(iid))

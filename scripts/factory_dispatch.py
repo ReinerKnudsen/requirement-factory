@@ -2,7 +2,8 @@
 """RE dispatcher: starts the Analyst and the Requirements Designer from label events.
 
 Ways to use it:
-- watch: a local machine polls the source every few seconds (one machine per project).
+- watch: a local machine polls the source every few seconds and runs every step below for the
+  issues assigned to its person (factory_watch.py). No server and no CI is needed.
 - run --issue N: one-shot start for exactly one issue, for example from GitHub Actions
   when a person sets RE-Eingang. No machine has to stay switched on.
 - answer --issue N: follow-up round after a person answered questions (a comment with
@@ -34,6 +35,7 @@ import factory_activity as activity
 import factory_engine as engines
 import factory_integrator as integrator
 import factory_junior as junior
+import factory_watch as watching
 from factory_dialog import (ALIGNED,CHECK_NOTE,CONSULT_ANSWER,CONSULT_QUESTION,JUNIOR_REPORT,
                             JUNIOR_REVIEWED,MAX_ROUNDS,REACH_LABEL,
                             by_integrator,by_person,marker,next_hint,ordered,since_person)
@@ -484,7 +486,13 @@ def publish_models(bot,iid,folder,base_branch):
 def approval_snapshot(bot,iid,event,current,base,folder):
     """Commit the approved description, so it stays clear which state the PBIs rest on."""
     name=f'freigaben/feature-{iid}-{str(event)[:12]}.md'
-    target=folder/name;target.parent.mkdir(parents=True,exist_ok=True)
+    target=folder/name
+    if subprocess.run(['git','-C',str(folder),'cat-file','-e',f'HEAD:{name}'],capture_output=True).returncode==0:
+        # Continued run: the approved state is the one from its first start.
+        rows=dict(re.findall(r'^\| (Issue-Version beim Start|Main beim Start) \| (.*) \|$',
+                             subprocess.check_output(['git','-C',str(folder),'show',f'HEAD:{name}'],text=True),re.MULTILINE))
+        return {'file':name,'version':rows.get('Issue-Version beim Start',''),'base':rows.get('Main beim Start',base)}
+    target.parent.mkdir(parents=True,exist_ok=True)
     target.write_text(f'''# Freigabe Feature-Issue #{iid} zur Ausarbeitung
 
 Vom Dispatcher beim Start des Requirements Designers festgehalten (DEC-018 der Factory).
@@ -576,9 +584,30 @@ def current_base(bot,root):
     return branch,subprocess.check_output(['git','-C',str(root),'rev-parse','--verify',f'origin/{branch}^{{commit}}'],text=True).strip()
 
 
-def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_config=False,engine='codex',mode='analyse'):
-    """Start one worker round; `mode` is one of MODES (see there)."""
-    role,wanted,start_phase,branches=MODES[mode]
+RESUME_NOTE='''
+Dieser Lauf setzt einen unterbrochenen Lauf mit demselben Auftrag fort. Prüfe zuerst mit git status und git log im Worktree sowie an den Kommentaren und der Phase des Issues, was schon erledigt ist. Vorhandene, auch noch nicht committete Arbeit weiterverwenden. Nur das Fehlende ergänzen und keinen Kommentar doppelt schreiben.
+'''
+
+
+def phases_of(mode,resume=False):
+    """The phases in which this kind of run may start; an interrupted one may already have set the next phase."""
+    _,wanted,start_phase,_=MODES[mode]
+    wanted=(wanted,) if isinstance(wanted,str) else wanted
+    return wanted+(start_phase,) if resume and start_phase and start_phase not in wanted else wanted
+
+
+def release_branch(root,branch):
+    """Detach the worktree of an earlier round that still holds the branch; its files stay as they are."""
+    folder=None
+    for line in subprocess.run(['git','-C',str(root),'worktree','list','--porcelain'],capture_output=True,text=True).stdout.splitlines():
+        if line.startswith('worktree '):folder=line.removeprefix('worktree ')
+        elif line==f'branch refs/heads/{branch}' and folder and Path(folder).resolve()!=Path(root).resolve():
+            subprocess.run(['git','-C',folder,'checkout','-q','--detach'],capture_output=True)
+
+
+def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_config=False,engine='codex',mode='analyse',resume=False):
+    """Start one worker round; `mode` is one of MODES (see there). `resume` continues one that was cut off."""
+    role,_,start_phase,branches=MODES[mode]
     design=mode=='design'
     trigger=f'{TRIGGERS[mode]} {event}'
     title=f'Feature-Issue #{iid} {TITLES[mode]}'
@@ -595,16 +624,19 @@ def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_co
         folder=worktrees/f'factory-{bot.project["id"]}-{iid}-{mode}-{tag}'/root.name
         folder.parent.mkdir(parents=True,exist_ok=True)
         # Every round but the very first analysis continues on the branch of the earlier round.
-        again=mode!='analyse'
+        again=mode!='analyse' or resume
         if again:subprocess.run(['git','-C',str(root),'fetch','origin',f'+refs/heads/{prefix}*:refs/remotes/origin/{prefix}*'],capture_output=True)
         earlier=existing_branch(root,prefix) if again else None
         if earlier and already_merged(root,earlier,base):earlier=None
-        if earlier:
+        if resume and (folder/'.git').exists():pass  # the old worktree with everything the worker left there
+        elif earlier:
+            release_branch(root,earlier)
             subprocess.run(['git','-C',str(root),'worktree','add','-B',earlier,str(folder),f'origin/{earlier}'],check=True,capture_output=True)
         else:
-            subprocess.run(['git','-C',str(root),'worktree','add','-b',f'{prefix}{tag}',str(folder),base],check=True,capture_output=True)
+            release_branch(root,f'{prefix}{tag}')
+            subprocess.run(['git','-C',str(root),'worktree','add','-B' if resume else '-b',f'{prefix}{tag}',str(folder),base],check=True,capture_output=True)
         current=bot.show(iid)
-        phases=[p for p in ((wanted,) if isinstance(wanted,str) else wanted) if sole_phase(current.get('labels',[]),p)]
+        phases=[p for p in phases_of(mode,resume) if sole_phase(current.get('labels',[]),p)]
         if current.get('state')!='opened' or not phases:
             raise ValueError('Auftrag wurde inzwischen geändert.')
         access=access_arguments(bot,root,credential_root,from_config)
@@ -632,6 +664,7 @@ def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_co
         else:
             prompt=analyst_prompt(bot,iid,event,run_id,folder,helper,access,mode=='answer')
             input_ref=f'{trigger}; Main {base}'
+        if resume:prompt+=RESUME_NOTE
         with activity.database(path) as con:
             con.execute('UPDATE runs SET workspace=?,input_ref=? WHERE id=?',(str(folder),input_ref,run_id))
         def begin():
@@ -644,8 +677,7 @@ def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_co
         elif mode in ('concept-sync','concept-change') and ACCEPTED in phases:
             published=publish_models(bot,iid,folder,branch)
             if published:print(f'Fachmodelle zu Issue #{iid} gemergt: {published}')
-            # Leaves the branch free: the Junior's findings may need it again in the same process.
-            subprocess.run(['git','-C',str(folder),'checkout','-q','--detach'],capture_output=True)
+            keep_branch(folder)  # the Junior's findings may need the branch again in the same process
         row=run_row(path,run_id)
         if row['status']=='running':activity.change(path,run_id,'completed',result=str(log))
         mark('waiting' if row['status']=='waiting' else 'completed')
@@ -860,6 +892,109 @@ def answer_once(bot,iid,start,check=False):
     return {'issue':iid,'started':True,'event':event,'ok':start(iid,event)}
 
 
+def acceptance_due(bot,iid,root,engine,enabled_at):
+    """The acceptance of a person that nobody has worked on yet, for `watch`; None if there is none.
+
+    Its trace is the Analyst's comment on the alignment: if that is newer than the label, all is done.
+    """
+    aligned=[c.created_at for c in bot.contributions(iid) if c.author and c.author.is_self and marker(c)==ALIGNED]
+    since=max([enabled_at,*(a.replace('Z','+00:00') for a in aligned)],key=datetime.fromisoformat)
+    if not any(i==iid for i,_ in candidates(bot,since,ACCEPTED)):return None
+    answer=accept_once(bot,iid,root,engine,None,check=True)
+    return {'mode':'accept','event':answer['event']} if answer.get('would_start') else None
+
+
+def step_due(bot,iid,issue,root,engine,enabled_at):
+    """What an event would start on GitHub, read from the state of the issue: {'mode','event'} or None."""
+    labels=issue.get('labels') or []
+    for label,mode in ((ENTRY,'analyse'),(APPROVAL,'design')):
+        if sole_phase(labels,label):
+            event=next((e for i,e in candidates(bot,enabled_at,label) if i==iid),None)
+            return None if event is None else {'mode':mode,'event':event}
+    phases=set(labels) & PHASES
+    if phases in ({'RE-Analyse'},{REVIEW}):
+        answer=answer_once(bot,iid,None,check=True)
+        return {'mode':'answer','event':answer['event']} if answer.get('would_start') else None
+    answer=consult_once(bot,iid,None,check=True)
+    if answer.get('would_start'):return {'mode':answer['mode'],'event':answer['event']}
+    return acceptance_due(bot,iid,root,engine,enabled_at) if sole_phase(labels,ACCEPTED) else None
+
+
+def run_folder(path,iid,mode):
+    """The worktree of the latest run of this kind."""
+    title=f'Feature-Issue #{iid} {TITLES[mode]}'
+    return next(r['workspace'] for r in activity.snapshot(path)['runs'] if r['title']==title)
+
+
+def keep_branch(folder):
+    """After a finished round: push the worker's branch, so that every machine can continue it, and let go of it."""
+    def git(*args):return subprocess.run(['git','-C',str(folder),*args],capture_output=True,text=True)
+    branch=git('branch','--show-current').stdout.strip()
+    if not branch:return
+    if git('rev-list','--count','HEAD','--not','--remotes=origin').stdout.strip()!='0':
+        pushed=git('push','-q','origin',f'HEAD:refs/heads/{branch}')
+        if pushed.returncode:  # keep the branch checked out here; its commits exist nowhere else
+            print(f'Branch {branch} nicht übertragen; die Arbeit liegt in {folder}.',file=sys.stderr);return
+    git('checkout','-q','--detach')
+
+
+def close_cut_off_runs(path):
+    """The lock is ours, so no worker of an earlier starter is alive: its open entries in the journal are leftovers."""
+    titles={t for t in TITLES.values()}|{'ohne Vorwissen lesen'}
+    for row in activity.snapshot(path)['runs']:
+        ours=row['role']==integrator.ROLE or re.sub(r'^Feature-Issue #\d+ ','',row['title']) in titles
+        if ours and row['status'] in {'queued','running'}:close_failed_run(path,row['id'])
+
+
+def person_of(root,given):
+    """Whose issues this machine works on: --assignee, else the person of the clarification UI (.env.re)."""
+    if given:return given
+    common,_,registry=source_package()
+    try:user=registry.open_source_as_person(root)[1].user
+    except common.AccessError as error:
+        raise ValueError(f'Bitte mit --assignee den Benutzernamen angeben, dessen Issues dieser Rechner bearbeitet, oder „{watching.EVERYONE}“. ({error})') from None
+    return user.get('username') or user.get('login')
+
+
+def watcher(path,bot,root,engine,enabled_at,person,launch_step,integrate=None):
+    """The Starter of factory_watch.py, wired to the steps of this module.
+
+    launch_step(iid,event,mode,start,resume) runs one worker; mode 'junior' is the Junior Engineer.
+    """
+    def start(iid,event,mode):
+        return watching.recorded(path,iid,mode,event,lambda resume:launch_step(iid,event,mode,start,resume))
+
+    def accept(iid,event):
+        def action(_):
+            try:return bool(accept_once(bot,iid,root,engine,start).get('started'))
+            except Exception as error:
+                if sole_phase(bot.show(iid).get('labels',[]),ACCEPTED):raise  # not merged yet, tried again
+                # Nobody reads the output of this machine; the RE has to see it in the issue.
+                reason='Git oder der Zugriff ist fehlgeschlagen.' if isinstance(error,(OSError,subprocess.SubprocessError)) else str(error)
+                bot.write(iid,'comment',f'Die Ausarbeitung konnte nicht gemergt werden, das Feature steht deshalb wieder auf RE-Design. Grund: {reason} '
+                                        f'Ist er behoben, setze {ACCEPTED} noch einmal. (Vom Dispatcher vermerkt.)')
+                return True
+        return watching.recorded(path,iid,'accept',event,action)
+
+    def perform(iid,step):
+        mode,event=step['mode'],step['event']
+        if mode=='accept':return accept(iid,event)
+        if mode=='answer':return answer_once(bot,iid,lambda i,e:start(i,e,'answer')).get('ok',True)
+        if mode in ('analyse','design'):return start(iid,event,mode)
+        return consult_once(bot,iid,start).get('ok',True)
+
+    def redo(iid,issue,step):
+        mode,event=step['mode'],step['event']
+        allowed=(ACCEPTED,) if mode in ('accept','junior') else phases_of(mode,resume=True)
+        if not any(sole_phase(issue.get('labels') or [],p) for p in allowed):return None
+        if mode=='accept':return accept(iid,event)
+        if mode=='concept-sync':return after_acceptance(iid,event,start)
+        return start(iid,event,mode)
+
+    return watching.Starter(path,bot,person,PHASES,lambda iid,issue:step_due(bot,iid,issue,root,engine,enabled_at),
+                            perform,redo,integrate,lambda text:print(text,flush=True))
+
+
 def main(argv=None):
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--project-root',type=Path,required=True)
@@ -869,6 +1004,8 @@ def main(argv=None):
     p.add_argument('--credential-root',type=Path,help='Optionaler bereits eingerichteter Bot-Checkout desselben Projekts')
     p.add_argument('--worktrees-root',type=Path,default=Path.home()/'.codex/worktrees')
     p.add_argument('--interval',type=int,default=30)
+    p.add_argument('--assignee',help=f'Mit watch: Benutzername, dessen zugewiesene Issues dieser Rechner bearbeitet, oder „{watching.EVERYONE}“; ohne Angabe die Person aus .env.re')
+    p.add_argument('--integrator',action='store_true',help='Mit watch: Dieser Rechner startet auch den Integrator; je Projekt nur ein Rechner')
     p.add_argument('--engine',choices=engines.ENGINES,help='Überschreibt engine aus factory-source.json')
     p.add_argument('--issue',type=int,help='Mit run, answer, design oder consult: Nummer des Issues, dessen Ereignis den Lauf auslöst')
     p.add_argument('--check',action='store_true',help='Mit run, answer, design, consult, accept, merged oder integrate: nur prüfen, nichts starten; Exitcode 0 = würde starten, 3 = nicht')
@@ -924,26 +1061,27 @@ def main(argv=None):
             print(json.dumps(answer,ensure_ascii=False),flush=True)
             if args.check:return 0 if answer.get('would_start') else 3
             return 1 if answer['started'] and not answer['ok'] else 0
+        person=person_of(root,args.assignee)
+        def launch_step(iid,event,mode,start,resume):
+            if mode=='junior':return launch_junior(path,bot,iid,root,args.worktrees_root,engine,start)
+            ok=launch(path,bot,iid,event,root,helper,args.worktrees_root,credential_root,from_config,engine,mode,resume)
+            if ok:keep_branch(run_folder(path,iid,mode))
+            return ok
+        def look_across():
+            answer=integrate_once(bot,lambda reason,sources:launch_integrator(
+                path,bot,reason,sources,root,helper,args.worktrees_root,credential_root,from_config,engine))
+            return answer.get('ok')
+        watching.stop_on_signal()
         with single_dispatcher(path):
-            print('RE-Dispatcher aktiv: RE-Eingang startet den Analysten, RE-Umfang-bestaetigt den Requirements Designer; spätere Fragerunden bleiben manuell.',flush=True)
-            while True:
-                try:
-                    health(path)
-                    for iid,event in list(candidates(bot,config['enabled_at'])):
-                        if any(known_issue(bot,r['issue'],iid) and r['status'] in {'queued','running','waiting'}
-                               for r in activity.snapshot(path)['runs']):
-                            continue
-                        if reserve(path,iid,event):start(iid,event)
-                    for iid,event in list(candidates(bot,config['enabled_at'],APPROVAL)):
-                        if any(known_issue(bot,r['issue'],iid) and r['status'] in {'queued','running','waiting'}
-                               for r in activity.snapshot(path)['runs']):
-                            continue
-                        if reserve(path,iid,event,design=True):design(iid,event)
-                except (ValueError,access_error,OSError):
-                    health(path,'error')
-                    print('Issue-Abfrage fehlgeschlagen; keine neuen Starts in dieser Runde.',flush=True)
-                threading.Event().wait(args.interval)
+            watching.recover(path);close_cut_off_runs(path)
+            whose='alle Issues' if person==watching.EVERYONE else f'Issues, die {person} zugewiesen sind'
+            print(f'RE-Dispatcher aktiv für {whose}; Integrator: {"ja" if args.integrator else "nein"}. Beenden mit Strg+C.',flush=True)
+            watching.forever(watcher(path,bot,root,engine,config['enabled_at'],person,launch_step,look_across if args.integrator else None),
+                             args.interval,lambda state:health(path,state))
     except KeyboardInterrupt:return 130
+    except ValueError as error:
+        print(f'Dispatcher nicht gestartet: {error}',file=sys.stderr)
+        return 2
     except Exception:
         print('Dispatcher nicht gestartet: Zugang, Projektbindung oder lokale Sperre prüfen.',file=sys.stderr)
         return 2

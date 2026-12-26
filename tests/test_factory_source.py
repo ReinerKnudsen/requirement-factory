@@ -215,12 +215,28 @@ class GitHubTests(unittest.TestCase):
         calls = []
         def call(method, endpoint, payload=None):
             calls.append((method, endpoint, payload))
+            if method == 'GET' and endpoint.endswith('/3'):
+                return {'detailed_merge_status': statuses.pop(0)}
             return [{'iid': 3, 'web_url': 'url', 'title': 'Draft: T'}] if method == 'GET' else {}
         bot = object.__new__(gitlab.GitLabConnector)
         bot.call, bot.prefix, bot.token = call, 'projects/7/', 'secret'
-        bot.merge_change_request('codex/re-design-1-5', 'main')
-        self.assertEqual(calls[1:], [('PUT', 'projects/7/merge_requests/3', {'title': 'T'}),
-                                     ('PUT', 'projects/7/merge_requests/3/merge', {})])
+        path = 'projects/7/merge_requests/3'
+        # GitLab still checks after the draft ended: wait, then merge
+        statuses = ['draft_status', 'checking', 'mergeable']
+        with patch.object(gitlab.time, 'sleep') as pause:
+            bot.merge_change_request('codex/re-design-1-5', 'main')
+        self.assertEqual(pause.call_count, 2)
+        self.assertEqual([c for c in calls if c[0] == 'PUT'], [('PUT', path, {'title': 'T'}), ('PUT', path + '/merge', {})])
+        # a person has to approve: no merge, a readable reason, and the request is a draft again
+        calls.clear(); statuses = ['not_approved']
+        with self.assertRaisesRegex(Exception, 'Freigabe'):
+            bot.merge_change_request('codex/re-design-1-5', 'main')
+        self.assertEqual([c for c in calls if c[0] == 'PUT'], [('PUT', path, {'title': 'T'}), ('PUT', path, {'title': 'Draft: T'})])
+        # GitLab never finishes: give up instead of waiting forever
+        statuses = ['checking'] * 1000
+        with patch.object(gitlab.time, 'sleep') as pause, self.assertRaises(Exception):
+            bot.merge_change_request('codex/re-design-1-5', 'main')
+        self.assertEqual(pause.call_count, gitlab.MERGE_WAIT // gitlab.MERGE_PAUSE)
 
     def test_gitlab_opens_a_merge_request_for_the_designer_branch(self):
         calls = []
