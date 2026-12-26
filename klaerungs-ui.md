@@ -88,7 +88,7 @@ Sind alle Annahmen zu einer Frage bestätigt, geändert oder begründet abgelehn
 
 Alle Antworten gehen als ein Kommentar raus, damit der Assistent nur einmal startet. Leere Kennungen werden weggelassen; vor dem Senden nennt die UI, was noch fehlt. Ein angefangener Text bleibt im Browser erhalten, auch nach einem Neustart. Kam inzwischen ein neuer Beitrag, wird nichts gesendet, sondern erst der neue Beitrag gezeigt.
 
-Mit GitHub Actions beginnt nach dem Senden die nächste Runde. Bei einem lokalen Dispatcher (`watch`) beauftragt der RE die Fortsetzung wie bisher in seiner Session, siehe [Label-Automatisierung](label-automatisierung.md).
+Mit GitHub Actions beginnt nach dem Senden die nächste Runde. Mit dem lokalen Starter (`watch`) beginnt sie, sobald er auf dem Rechner der zugewiesenen Person läuft und frei ist, siehe [Label-Automatisierung](label-automatisierung.md).
 
 ## Labels setzen
 
@@ -103,7 +103,7 @@ Die UI bietet immer nur den nächsten Schritt an, der dem RE zusteht (Entscheidu
 
 Solange Fragen oder Annahmen offen sind, lässt sich der Umfang nicht bestätigen: Eine Freigabe soll nichts stillschweigend mitbestätigen (Entscheidung RE, 23. Dezember 2026). Außerdem nennt die UI vor dem Setzen die Folge und weist auf nicht gesendeten Text und eine noch laufende Antwort hin. Hat sich das Feature seit dem letzten Laden geändert, wird das Label nicht gesetzt und erst der neue Stand gezeigt.
 
-Die Folgen treten mit GitHub Actions sofort ein. Ein lokaler Dispatcher (`watch`) startet Analyst und Requirements Designer; die angenommene Ausarbeitung wird dort in der Session weitergeführt.
+Die Folgen treten mit GitHub Actions sofort ein. Der lokale Starter (`watch`) führt dieselben Schritte aus, sobald er läuft und frei ist.
 
 In `RE-Umfang-zur-Sichtung` ist nichts mehr offen. Ein Kommentar gilt dort als Änderungswunsch und holt das Feature zurück in `RE-Analyse`. Das setzt den Workflow ab dem 23. Dezember 2026 voraus; bei einem älteren weist die UI darauf hin, dass nichts startet.
 

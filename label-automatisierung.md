@@ -1,31 +1,58 @@
 # Analystenstart über RE-Eingang
 
-Bestätigtes Ziel vom 15. Dezember 2026: Ein menschlich gesetztes `RE-Eingang` startet die initiale Analystenarbeit automatisch. Weitere Phasenlabels pflegt der Analyst. Antworten auf Fragerunden bleiben gesammelt, bis der RE ausdrücklich die Fortsetzung beauftragt. Seit 18. Dezember 2026 (Entscheidung RE): Im GitHub-Actions-Weg startet jede menschliche Antwort mit Fragen-ID (Zeile beginnt mit `F<Runde>.<Nr>`, etwa `F1.2: …` oder `F1.2 - …`) automatisch die nächste Analystenrunde, solange das Issue in `RE-Analyse` steht. Beim lokalen `watch` bleibt der ausdrückliche Fortsetzungsauftrag. Seit 19. Dezember 2026 ([DEC-018](decisions/DEC-018-freigabe-label-als-designauftrag.md)) startet ein menschlich gesetztes `RE-Umfang-bestaetigt` den Requirements Designer, siehe [Requirements Designer nach Freigabe](#requirements-designer-nach-freigabe).
+Bestätigtes Ziel vom 15. Dezember 2026: Ein menschlich gesetztes `RE-Eingang` startet die initiale Analystenarbeit automatisch. Weitere Phasenlabels pflegt der Analyst. Seit 18. Dezember 2026 (Entscheidung RE) startet jede menschliche Antwort mit Fragen-ID (Zeile beginnt mit `F<Runde>.<Nr>`, etwa `F1.2: …` oder `F1.2 - …`) automatisch die nächste Analystenrunde, solange das Issue in `RE-Analyse` steht. Seit 26. Dezember 2026 gilt das auch für den lokalen Starter `watch`. Seit 19. Dezember 2026 ([DEC-018](decisions/DEC-018-freigabe-label-als-designauftrag.md)) startet ein menschlich gesetztes `RE-Umfang-bestaetigt` den Requirements Designer, siehe [Requirements Designer nach Freigabe](#requirements-designer-nach-freigabe).
 
 Für Fachprojekte mit Linear statt GitLab gilt derselbe Ablauf; Abweichungen in Zugang, Ereignisquelle und Aufruf stehen in [linear-anbindung.md](linear-anbindung.md).
 
-## Erste lokale Umsetzung
+## Lokaler Starter: ohne Server und ohne CI
 
-[factory_dispatch.py](scripts/factory_dispatch.py) fragt GitLab standardmäßig alle 30 Sekunden über ausgehendes HTTPS ab. Ein öffentlich erreichbarer Webhook ist nicht erforderlich. Der Dienst läuft nur bei geöffnetem Prozess auf einem verfügbaren Arbeitsplatz. Eine Systeminstallation mit automatischem Rechnerstart ist nicht enthalten.
+[factory_dispatch.py](scripts/factory_dispatch.py) läuft mit `watch` auf dem Rechner eines RE und fragt die Quelle alle 30 Sekunden über ausgehendes HTTPS ab. Er startet dieselben Schritte wie GitHub Actions: Erstanalyse, Fortsetzung nach Antworten, Requirements Designer, Bot-Dialog, Annahme mit Merge, Konzeptabgleich, Junior Engineer und auf Wunsch den Integrator. Gemeinsamer Stand ist immer die Quelle (zum Beispiel GitLab), auf dem Rechner läuft nur die KI.
 
-Der Projektbot wird mit dem vorhandenen [Analystenhelfer](.agents/skills/use-analyst/scripts/analyst_gitlab.py) geprüft. Tokenwerte bleiben in der ignorierten lokalen `.env.analyst`; keine persönliche GitLab-Anmeldung als Ersatz. Die Git-Remote-Zuordnung muss zum freigegebenen HTTPS-Projekt passen. Git selbst nutzt den bereits zulässigen Repository-Zugang.
+```sh
+python3 scripts/factory_dispatch.py --project-root /pfad/zum/fachprojekt watch
+```
 
-Liegt der bereits eingerichtete Botzugang in einem getrennten Checkout desselben Projekts, wird dieser über `--credential-root` angegeben. Beide Remote-Zuordnungen werden geprüft. Die Geheimnisdatei wird nicht in neue Worktrees kopiert. Journal und Schreibarbeit bleiben beim eigentlichen Fachprojekt; der Zugangscheckout wird nur für die bestehende Botanmeldung genutzt.
+Beenden mit Strg+C. Der Starter arbeitet nur, solange das Fenster offen ist und der Rechner nicht schläft. Ein automatischer Start mit dem Rechner ist nicht enthalten.
 
-| Ereignis | Verhalten |
+### Mehrere REs arbeiten parallel
+
+Jeder Starter bearbeitet nur Issues, deren erster Assignee „seine“ Person ist. Beispiel: Issue 12 ist Anna zugewiesen, Issue 15 Ben. Annas Rechner startet nur Worker für 12, Bens nur für 15.
+
+| Frage | Antwort |
 | --- | --- |
-| Nach Aktivierung neu gesetztes `RE-Eingang`, nur diese RE-Phase | Einmaliger initialer Analystenstart für dieses Issue. |
-| Bereits vor Aktivierung gesetztes Label | Kein nachträglicher Start. Für einen bisher unbearbeiteten Auftrag bewusst entfernen und neu setzen. |
-| Bekannter offener Lauf desselben Issues | Kein zusätzlicher Start; die bestehende Session hat Vorrang. |
-| Zwei RE-Phasenlabels zugleich | Kein geratener Übergang; Phasenlage in der zuständigen Session klären. |
-| Antwort oder beliebiger Kommentar | Lokaler `watch`: keine automatische Fortsetzung. GitHub Actions: Antwort mit Fragen-ID startet die nächste Runde (siehe unten). |
-| Vom Bot selbst gesetztes Eingangslabel | Kein Rückkopplungsstart. |
-| Wiederholte Abfrage, Prozessneustart oder erneutes Label am schon gestarteten Issue | Kein zweiter automatischer Erstlauf. Weitere Arbeit ausdrücklich in der Projekt-Session beauftragen. |
-| Startfehler oder ungeklärter Prozessabbruch | Im Laufjournal sichtbar; keine automatische Wiederholung. Vorbereitete Arbeit erhalten und in der Projekt-Session klären. |
+| Woher weiß der Starter, wer ich bin? | Aus deinem persönlichen Zugang der [Klärungs-UI](klaerungs-ui.md) (`.env.re`), sonst über `--assignee <Benutzername>`. |
+| Was passiert mit nicht zugewiesenen Issues? | Nichts. Der Starter nennt sie einmal, damit sie nicht untergehen. |
+| Kann ein Rechner alles bearbeiten? | Ja, mit `--assignee alle`. Dann darf für dieses Projekt kein zweiter Starter laufen. |
+| Wer startet den Integrator? | Genau ein Rechner je Projekt, mit dem Zusatz `--integrator`. Er schaut über die Features aller REs. |
+| Wie übernehme ich das Issue einer anderen Person? | Assignee umstellen, wenn auf dem anderen Rechner kein Worker mehr dafür läuft. War dort ein Lauf abgebrochen, das zuletzt vom RE gesetzte Label entfernen und als einziges RE-Label neu setzen. Nicht übertragene Arbeit bleibt auf dem ersten Rechner. |
 
-Die Triggerprüfung nutzt die von GitLab gelieferten [Labelereignisse](https://docs.gitlab.com/api/resource_label_events/) mit Aktion, Verfasser und Zeitpunkt; ein `updated_at` allein ist kein neuer Auftrag. Die [Issues API](https://docs.gitlab.com/api/issues/) begrenzt die Auswahl auf offene Eingangs-Issues. Eine erneute Zustandsprüfung vor dem Prozessstart verringert Änderungen zwischen Erkennung und Ausführung; dies ist keine atomare GitLab-Sperre.
+Ein Rechner arbeitet seine Features nacheinander ab. GitHub Actions und `watch` nicht gleichzeitig für dasselbe Projekt nutzen: Beide würden dieselben Schritte starten.
 
-Bei der Prüfung vorhandener Aufträge werden die GitLab-Routen `/-/issues/<iid>` und `/-/work_items/<iid>` innerhalb desselben Projekts als dieselbe Issueidentität behandelt. Ein Wechsel der URL-Darstellung darf keinen zusätzlichen Analystenstart ermöglichen.
+### Nach einer Pause oder einem Abbruch
+
+Der Starter liest den nächsten Schritt aus dem Zustand des Issues, nicht aus Ereignissen. Was geschah, während der Rechner aus war, holt er deshalb beim nächsten Start nach.
+
+| Situation | Verhalten |
+| --- | --- |
+| Antwort, Freigabe oder Annahme bei ausgeschaltetem Rechner | Wird beim nächsten Start bearbeitet. |
+| Label schon vor dem allerersten Start des Starters gesetzt | Kein Start; bewusst entfernen und neu setzen. |
+| Starter beendet, Terminal geschlossen oder Rechner ausgefallen, während ein Worker lief | Der Lauf wird im selben Worktree fortgesetzt. Der Worker prüft zuerst, was schon erledigt ist. |
+| Worker fehlgeschlagen (zum Beispiel Netz oder Kontingent) | Neuer Versuch nach 10 Minuten, höchstens drei. Ein Neustart des Starters gibt drei neue Versuche. Andere Features laufen weiter. |
+| Merge der Ausarbeitung abgelehnt | Das Feature steht wieder auf `RE-Design`, der Grund steht als Kommentar im Issue. Danach `RE-Ausarbeitung-bestaetigt` neu setzen. |
+| Zwei RE-Phasenlabels zugleich | Kein geratener Übergang, außer ein RE-Label löst die vorige Phase ab (zum Beispiel `RE-Umfang-bestaetigt` neben `RE-Analyse`). |
+| Vom Bot selbst gesetztes Startlabel | Kein Start. |
+
+GitLab prüft einen Merge Request im Hintergrund, auch direkt nach dem Ende des Entwurfs. Der Starter wartet darauf bis zu fünf Minuten. Verlangt das Projekt eine Freigabe durch eine Person oder eine erfolgreiche Pipeline, nennt der Kommentar im Issue genau das.
+
+Merged ein RE den Merge Request selbst statt über das Label, merkt der lokale Starter das nicht. Annahmen deshalb immer mit `RE-Ausarbeitung-bestaetigt` geben.
+
+### Zugang und Ereignisprüfung
+
+Der Projektbot wird mit dem vorhandenen [Analystenhelfer](.agents/skills/use-analyst/SKILL.md) geprüft. Tokenwerte bleiben in der ignorierten lokalen `.env.analyst`; keine persönliche Anmeldung als Ersatz. Die Git-Remote-Zuordnung muss zum freigegebenen HTTPS-Projekt passen. Git selbst nutzt den bereits zulässigen Repository-Zugang. Nach jeder erfolgreichen Runde überträgt der Starter den Branch des Workers, damit jeder Rechner dort weiterarbeiten kann.
+
+Liegt der bereits eingerichtete Botzugang in einem getrennten Checkout desselben Projekts, wird dieser über `--credential-root` angegeben. Beide Remote-Zuordnungen werden geprüft. Die Geheimnisdatei wird nicht in neue Worktrees kopiert.
+
+Die Triggerprüfung nutzt die von GitLab gelieferten [Labelereignisse](https://docs.gitlab.com/api/resource_label_events/) mit Aktion, Verfasser und Zeitpunkt; ein `updated_at` allein ist kein neuer Auftrag. Eine erneute Zustandsprüfung vor dem Prozessstart verringert Änderungen zwischen Erkennung und Ausführung; dies ist keine atomare GitLab-Sperre.
 
 ## Ausführung und Grenzen
 
@@ -37,7 +64,7 @@ Beim automatischen Start setzt der Starter RE-Analyse über den aktuellen Bothel
 
 Ausführung und Rückfragen erscheinen in der bestehenden Übersicht. Bei einer ordnungsgemäß gemeldeten Rückfrage bleibt der Lauf auch nach Ende des CLI-Prozesses als wartend erhalten. Der Starter schreibt weder Main noch bestehende Issue-Beschreibungen selbst um. Erhaltene Arbeit, Prozessprotokolle und Reservierungen bleiben im Fachprojekt. Die Übersicht zeigt zusätzlich Aktivität oder veraltete Aktivmeldung des Dispatchers, sobald dessen Laufzeit ebenfalls aktualisiert ist.
 
-**Je Projekt wird genau ein ausführender Arbeitsplatz vereinbart** (ein Rechner mit `watch` oder GitHub Actions, nicht beides). Eine lokale Prozesssperre schützt Worktrees derselben Git-Instanz; sie ist keine verteilte Sperre für verschiedene Rechner oder Klone. Bei der späteren Einrichtung weiterer RE-Arbeitsplätze den Dispatcher daher nicht überall automatisch starten. Es gibt vorerst einen seriell arbeitenden automatischen Analysten; parallele bereits beauftragte menschliche Sessions und Requirements Designer können unabhängig weiterarbeiten.
+Eine lokale Prozesssperre lässt je Checkout nur einen Starter zu. Zwischen mehreren Rechnern trennt allein das Feld „Assignee“, siehe [Mehrere REs arbeiten parallel](#mehrere-res-arbeiten-parallel).
 
 Die automatischen Starts sind eine zusätzliche Laufumgebung. Die kalte Junior-Prüfung bekommt davon nichts mit: Sie läuft in einem eigenen Prozess nur mit Feature-Beschreibung und PBIs. Bestehende Projektregeln, CI, Reviews und Git-Zuständigkeiten gelten auch für automatisch gestartete Analysten. Ein tatsächlicher Live-Durchlauf muss zusätzlich zu lokalen Tests geprüft werden; Mock-Prozesse belegen keine erfolgreiche Modellverarbeitung oder GitLab-Rückschreibung.
 
@@ -53,15 +80,14 @@ python3 scripts/factory_dispatch.py --project-root /pfad/zum/fachprojekt --proje
 python3 scripts/factory_dispatch.py --project-root /pfad/zum/fachprojekt --project-url https://gitlab.example.test/gruppe/projekt --analyst-helper /pfad/zum/analyst_gitlab.py watch
 ```
 
-`init` setzt den Anfangszeitpunkt einmalig und erhält ihn bei Wiederholung. `scan` zeigt Kandidaten, startet aber keinen Worker. `watch` ist der ausdrücklich aktivierte ausführende Dienst. Beenden mit Strg+C. Bei abgebrochenem Dienst bleiben Reservierungen bestehen, damit ein Neustart keinen möglicherweise schon begonnenen Auftrag erneut ausführt. Fehlgeschlagene oder unterbrochene Aufträge werden ausdrücklich gesichtet; keine Journaldatei zur schnellen Wiederholung löschen.
+`init` setzt den Anfangszeitpunkt einmalig und erhält ihn bei Wiederholung. `scan` zeigt Kandidaten, startet aber keinen Worker. `watch` ist der ausdrücklich aktivierte ausführende Dienst.
 
 ```mermaid
 flowchart LR
-  H["RE setzt neues RE-Eingang"] --> S["Lokaler Dienst: Ereignis, Zustand und Reservierung prüfen"]
-  S --> W["Eigener Branch und Worktree; Analyst startet"]
-  W --> Q["Fragen und Entwurf im Feature-Issue"]
-  Q --> P["Wartet auf ausdrückliche Fortsetzung"]
-  P --> R["RE beauftragt Projekt-Session"]
+  L["RE setzt Label oder kommentiert"] --> S["Lokaler Starter: Assignee, Phase und Dialog prüfen"]
+  S --> W["Eigener Branch und Worktree; Worker startet"]
+  W --> Q["Ergebnis oder Fragen im Feature-Issue"]
+  Q --> L
 ```
 
 Visualisierungsprüfung: Der Ablauf trennt automatischen Erststart und menschlich kontrollierte weitere Fragerunden. Die Worker-Timeline zeigt die tatsächliche Ausführung zusätzlich.
@@ -92,7 +118,7 @@ Entscheidung vom 19. Dezember 2026, siehe [DEC-018](decisions/DEC-018-freigabe-l
 | Dieselbe Freigabe noch einmal geprüft | Kein zweiter Lauf (Reservierung je Freigabe-Ereignis, im GitHub-Actions-Weg die Phase `RE-Design`). |
 | Erneute Freigabe nach Rückgabe in die Analyse | Neuer Lauf auf dem bisherigen Designer-Branch, mit neuer Freigabedatei. |
 
-Bot-Dialog in `RE-Design` (nur GitHub Actions, wie die Fortsetzung nach Antworten):
+Bot-Dialog in `RE-Design`:
 
 | Neuester Beitrag im Issue | Folge |
 | --- | --- |
@@ -111,7 +137,7 @@ python3 scripts/factory_dispatch.py --project-root /pfad/zum/fachprojekt --issue
 python3 scripts/factory_dispatch.py --project-root /pfad/zum/fachprojekt --issue 12 consult
 ```
 
-`watch` startet neben dem Analysten auch den Designer bei einer neuen Freigabe; `scan` zeigt Designer-Kandidaten unter `design_candidates`. Der Bot-Dialog ist im lokalen `watch` nicht enthalten.
+`scan` zeigt Designer-Kandidaten unter `design_candidates`.
 
 ## GitHub Actions: Start ohne festen Arbeitsplatz
 
@@ -176,7 +202,7 @@ Schutz vor Endlosschleifen: höchstens drei Runden je Feature ohne menschlichen 
 
 Bestehende Fachprojekte brauchen neben dem Factory-Update die neue Fassung von `.github/workflows/re-analyst.yml`; `update-factory` ändert diese Datei nicht.
 
-Mit `watch` läuft der Integrator nicht; er setzt wie der Bot-Dialog GitHub Actions voraus.
+Mit `watch` startet ihn genau ein Rechner je Projekt, siehe [Mehrere REs arbeiten parallel](#mehrere-res-arbeiten-parallel).
 
 ### Einrichtung und Freigaben
 
