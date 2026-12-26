@@ -38,6 +38,8 @@ In der [Label-Automatisierung](label-automatisierung.md) startet der Dispatcher 
 | Nur Formulierung | Bleibt in der Liste stehen, das Feature bleibt angenommen. |
 | Fachliche Lücke oder Widerspruch | Frage an den RE mit F-ID; das Feature geht zurück auf `RE-Analyse` und wird danach neu freigegeben und angenommen. |
 
+Bricht der Lauf nach dem Bericht ab, zum Beispiel weil das Kontingent der KI aufgebraucht ist, fehlt die Auswertung. In GitHub Actions holt ein beliebiger Kommentar des RE im angenommenen Feature sie nach; der Junior liest dafür nicht noch einmal. Der lokale Starter holt sie beim nächsten Versuch selbst nach.
+
 Die Einordnung ist eine Ausgestaltung durch den Assistenten, vom RE noch nicht ausdrücklich bestätigt.
 
 Der Junior läuft je Feature einmal. Er liest es erneut, wenn seit seinem letzten Bericht der Umfang neu freigegeben wurde oder ein PBI hinzugekommen oder entfallen ist. Eine Anpassung einzelner AK startet ihn nicht.

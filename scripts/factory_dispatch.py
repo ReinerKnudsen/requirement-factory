@@ -409,13 +409,17 @@ def accept_missed(bot,iid,root,engine,start,check=False):
 
     GitHub keeps one waiting run per issue: a comment written while the Designer still works
     replaces the waiting run of the acceptance label. The run of that comment comes here.
+    A report of the Junior Engineer that nobody has sorted yet is caught up on in the same way.
     """
     answer=accept_once(bot,iid,root,engine,start,check=True)
     if not answer.get('would_start'):return answer
     branch=existing_branch(root,f'{engines.design_prefix(engine)}{iid}-')
     _,commit=current_base(bot,root)
     if subprocess.run(['git','-C',str(root),'merge-base','--is-ancestor',f'origin/{branch}',commit],capture_output=True).returncode==0:
-        return {'issue':iid,'started':False,'reason':'Die Ausarbeitung ist bereits gemergt.'}
+        report=junior.unreviewed(bot.contributions(iid))
+        if not report:return {'issue':iid,'started':False,'reason':'Die Ausarbeitung ist bereits gemergt.'}
+        step={'issue':iid,'event':report.id,'mode':'junior-findings'}
+        return {**step,'would_start':True} if check else {**step,'started':True,'ok':start(iid,report.id,'junior-findings')}
     return answer if check else accept_once(bot,iid,root,engine,start)
 
 
@@ -701,7 +705,10 @@ def launch_junior(path,bot,iid,root,worktrees,engine,start):
     try:
         _,base=current_base(bot,root)
         files=junior.pbis(root,base,iid)
-        if not files or not junior.due(root,base,iid,bot.contributions(iid)):return True
+        items=bot.contributions(iid)
+        if not files or not junior.due(root,base,iid,items):
+            report=junior.unreviewed(items)
+            return start(iid,report.id,'junior-findings') if report else True
         run=activity.create(path,role=junior.ROLE,title=f'Feature-Issue #{iid} ohne Vorwissen lesen',issue=issue_url(bot,iid),
                             input_ref=f'Main {base}',workspace=str(root))
         run_id=run['id'];log=Path(path).parent/f'{run_id}.jsonl'
