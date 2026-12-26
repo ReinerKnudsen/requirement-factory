@@ -29,6 +29,7 @@ Im **Fachrepository** ist `ui-design/` die Standardablage. Eine vorhandene gleic
 ```text
 ui-design/
   README.md
+  gestaltung.md                 # Gemeinsame Gestaltungsgrundlage aller Entwürfe
   vorlagen/                     # Material des RE, unverändert erhalten
     README.md
   entwuerfe/
@@ -49,11 +50,90 @@ Vorlagen sind nicht automatisch in anderen Worktrees oder auf anderen Rechnern v
 1. Ziel, fachlichen Ablauf, konkrete Rollen und bestätigte Regeln aus den beauftragten Grundlagen verstehen. Bestehende UI-Muster und Ideen auf Eignung prüfen; fehlende Zusammenhänge auf derselben Abstraktionsebene behandeln.
 2. Einen durchgehenden Nutzerfluss mit wesentlichen Ansichten, Informationen, Aktionen und relevanten Zuständen entwerfen. Übergänge, Rückwege und Handlungsabschlüsse prüfen. Benötigte Ausnahmefälle aus dem Fachkonzept berücksichtigen; zusätzliche Pflichten oder Fehlermeldungen nicht erfinden.
 3. Unnötige Komplexität und Bedienbrüche benennen. Konkrete einfachere oder schlüssigere Alternativen mit Gründen und Folgen anbieten. Vorlagen dürfen kritisiert werden; ihre Verbindlichkeit bleibt zu beachten.
-4. Nutzerfluss, Ansichten und Zustände nachvollziehbar zeigen, möglichst als klickbaren Prototyp. Die Darstellungstiefe folgt dem Auftrag: Frühe Skizzen benötigen keine fertige visuelle Gestaltung. Ein bestimmter UI-Stack oder ein bestimmtes Designwerkzeug ist nicht vorgegeben.
+4. Zuerst Nutzerfluss und Skizzen mit dem RE abstimmen, danach Ansichten und Zustände als klickbaren Prototyp zeigen, soweit der Auftrag nichts anderes bestimmt. Lieferumfang und Form stehen unter [Was der UI-Designer liefert](#was-der-ui-designer-liefert). Die Darstellungstiefe folgt dem Auftrag: Frühe Skizzen benötigen keine fertige visuelle Gestaltung. Ein bestimmter UI-Stack oder ein bestimmtes Designwerkzeug ist nicht vorgegeben.
 5. Den Entwurf den verfügbaren Konzept-, PBI- und AK-Grundlagen zuordnen. Offene Abdeckung, Konflikte, Annahmen und Fragen direkt sichtbar halten. Ergänzende Annahmen mit vorhandener beziehungsweise nächster freier AN-ID führen; keine eigene parallele Nummerierung beginnen.
-6. Den zusammenhängenden Stand mit dem RE abgleichen und zur beauftragten Integratorprüfung übergeben. Relevante zwischenzeitliche Änderungen werden gegen den Eingabestand geprüft. Prototypfunktion und Anforderungsabdeckung getrennt bewerten; eine klickbare Ansicht belegt weder vollständige Abdeckung noch implementierte Produktfunktion.
+6. Die [Selbstprüfung](#selbstprüfung-vor-der-übergabe) durchführen, dann den zusammenhängenden Stand mit dem RE abgleichen und zur beauftragten Integratorprüfung übergeben. Relevante zwischenzeitliche Änderungen werden gegen den Eingabestand geprüft. Prototypfunktion und Anforderungsabdeckung getrennt bewerten; eine klickbare Ansicht belegt weder vollständige Abdeckung noch implementierte Produktfunktion.
 
-Im Ergebnisindex genügen Eingabestand/Auftragsbeleg, verlinkte Entwürfe, deren Zuordnung sowie offene Punkte. Eine zusätzliche umfangreiche Dokumentationsstruktur ist nicht nötig. Produktcode, führende Anforderungen und Fachmodelle gehören ohne entsprechenden Änderungsauftrag nicht zum Schreibbereich. Ein Prototyp darf im UI-Auftrag entstehen; produktive Implementierung ist gesondert zu beauftragen.
+Im Ergebnisindex genügen Eingabestand/Auftragsbeleg, verlinkte Entwürfe, deren Zuordnung, das Ergebnis der Selbstprüfung sowie offene Punkte. Eine zusätzliche umfangreiche Dokumentationsstruktur ist nicht nötig. Produktcode, führende Anforderungen und Fachmodelle gehören ohne entsprechenden Änderungsauftrag nicht zum Schreibbereich. Ein Prototyp darf im UI-Auftrag entstehen; produktive Implementierung ist gesondert zu beauftragen.
+
+## Was der UI-Designer liefert
+
+Stand der Abschnitte „Was der UI-Designer liefert“, „Gemeinsame Gestaltungsgrundlage“, „Qualitätsmaßstab“ und „Selbstprüfung vor der Übergabe“: Vorschlag vom 24. Dezember 2026, noch nicht vom RE bestätigt. Entschieden hat der RE am selben Tag die Reihenfolge: erst Ablauf und Skizzen, dann der Prototyp.
+
+### Zwei Stufen
+
+1. **Ablauf und Skizzen:** Der UI-Designer zeigt den Nutzerfluss und je Ansicht eine einfache Skizze mit Inhalt, Anordnung und Hauptaktion. Farben und Feinheiten fehlen bewusst. Der RE stimmt ab, ob Ansichten und Reihenfolge stimmen.
+2. **Prototyp:** Erst wenn der RE den Ablauf bestätigt hat, entstehen alle Zustände und der klickbare Prototyp.
+
+Beide Stufen gehören zum selben Auftrag; die Bestätigung der ersten gibt die zweite frei. Ein Hinweis zu den Skizzen führt zu einer überarbeiteten ersten Stufe und gilt nicht als Bestätigung. Stellt sich beim Prototyp heraus, dass sich Ansichten oder Reihenfolge wesentlich ändern müssen, legt der UI-Designer den geänderten Ablauf erneut vor. Der Ergebnisindex nennt die aktuelle Stufe und den Beleg der Bestätigung.
+
+### Bestandteile
+
+Sieben Bestandteile, alle im Ordner `entwuerfe/<konzeptreferenz>/`. Was der Auftrag ausdrücklich nicht verlangt, entfällt und wird im Ergebnisindex so genannt.
+
+| Bestandteil | Stufe | Beantwortet die Frage |
+| --- | --- | --- |
+| Ergebnisindex (`README.md`) | 1, in 2 ergänzt | Auf welchem Stand beruht der Entwurf, wo liegt was, was ist offen? |
+| Nutzerfluss | 1 | Wie kommt die Rolle vom Anlass zum fertigen Ergebnis, mit Einstieg, Abbruch und Rückwegen? |
+| Ansichten | 1 als Skizze, 2 ausgearbeitet | Welche Ansichten gibt es, und was sieht und tut die Rolle dort? |
+| Zustände je Ansicht | 2 | Wie sieht die Ansicht aus, wenn es nicht der Normalfall ist? |
+| Klickbarer Prototyp | 2 | Wie fühlt sich der ganze Ablauf an? |
+| Zuordnung | 1 je Ansicht, 2 je Zustand | Wo im Entwurf ist jedes Akzeptanzkriterium zu sehen? |
+| Gestaltungsentscheidungen | 1 und 2 | Warum so, und welche Alternative wurde verworfen? |
+
+- **Prototyp:** eine HTML-Datei, die ohne Installation und ohne Netz im Browser läuft. Alle Daten sind erfunden und als Beispiel erkennbar. Jede Komponente trägt eine stabile Kennung, der Prototyp zeigt seine Entwurfsfassung. Beides braucht der [Annotationsweg](#verbindliche-annotationen-in-interaktiven-ui-vorschauen).
+- **Zuordnung:** eine Tabelle mit AK-ID, Ansicht und Zustand. Ein AK ohne sichtbare Stelle steht mit Grund darin, zum Beispiel „nicht sichtbar, betrifft nur die Speicherung“. Fehlen PBIs noch, wird den Regeln des Konzepts zugeordnet.
+- **Gestaltungsentscheidungen:** nur solche, bei denen es eine ernsthafte Alternative gab, je ein bis zwei Sätze.
+
+## Gemeinsame Gestaltungsgrundlage
+
+Mehrere Features sollen sich wie eine Anwendung bedienen lassen. Dafür führt das Fachprojekt eine gemeinsame Datei `ui-design/gestaltung.md`. Sie hält kurz fest:
+
+- Zielgeräte und Nutzungssituation, zum Beispiel Schreibtisch oder unterwegs.
+- Farben, Schrift, Abstände und Sprachstil, mit Quelle.
+- Wiederkehrende Muster: Navigation, Liste, Formular, Pflichtfeld, Fehlermeldung, Rückfrage vor dem Löschen, Erfolgsmeldung.
+
+Fehlt sie, leitet der UI-Designer sie im ersten Auftrag aus den Vorlagen ab. Ohne Vorlagen schlägt er einen schlichten, neutralen Stil vor. Der Vorschlag bleibt als solcher gekennzeichnet, bis der RE ihn bestätigt. Spätere Entwürfe verwenden vorhandene Muster wieder. Braucht ein Feature ein neues oder abweichendes Muster, begründet der UI-Designer das und schlägt die Ergänzung vor; er ändert bestätigte Muster nicht nebenbei. `gestaltung.md` gehört damit neben dem Entwurfsordner zu seinem Schreibbereich.
+
+## Qualitätsmaßstab
+
+Ein Entwurf ist gut, wenn der RE diese Punkte abhaken kann:
+
+- **Aufgabe:** Die Rolle erledigt ihre Tätigkeit in einem durchgehenden Ablauf.
+  - Jede Ansicht hat einen erkennbaren Zweck und eine Hauptaktion.
+  - Was nicht zur Aufgabe beiträgt, fehlt.
+- **Orientierung:** Es ist immer erkennbar, wo man ist, was als Nächstes kommt und ob etwas gespeichert ist.
+- **Zustände:** Alle Zustände, die eintreten können, sind gezeigt.
+  - leer, gefüllt, sehr viele oder sehr lange Inhalte
+  - Laden, Fehler, Erfolg
+  - gesperrt oder ohne Berechtigung
+- **Fehler:** Fehler werden möglichst verhindert.
+  - Eine Meldung steht an der betroffenen Stelle und sagt, wie es weitergeht.
+  - Eingaben bleiben erhalten.
+  - Folgenschwere Aktionen lassen sich zurücknehmen oder werden vorher bestätigt.
+- **Sprache:** Beschriftungen verwenden die Begriffe des Fachmodells. Dasselbe heißt überall gleich.
+- **Einheitlichkeit:** Gleiche Aufgaben sehen gleich aus und funktionieren gleich, auch über Features hinweg.
+- **Barrierefreiheit:** Zielwert ist [WCAG 2.2](https://www.w3.org/TR/WCAG22/) Stufe AA, wenn das Projekt nichts anderes festlegt.
+  - Alles ist mit der Tastatur bedienbar, der Fokus ist sichtbar.
+  - Bedeutung hängt nie allein an der Farbe, der Kontrast reicht aus.
+  - Jedes Feld hat eine dauerhaft sichtbare Beschriftung.
+- **Geräte:** Der Ablauf funktioniert auf den Zielgeräten aus `gestaltung.md`. Ohne Festlegung werden eine schmale und eine breite Ansicht gezeigt.
+- **Treue:** Der Entwurf zeigt nichts, was Konzept oder AK widerspricht. Zusätzliche Felder, Regeln oder Pflichten sind als Vorschlag oder Annahme mit AN-ID erkennbar.
+
+Der Maßstab beschreibt den Entwurf. Er erzeugt keine neuen Akzeptanzkriterien und keine Pflichten für das Produkt.
+
+## Selbstprüfung vor der Übergabe
+
+Vor der Vorlage der Skizzen prüft der UI-Designer, ob der Ablauf vollständig ist: Einstieg, Abschluss, Abbruch und Rückwege sind gezeigt, und jedes AK mit sichtbarer Wirkung hat eine Ansicht.
+
+Den Prototyp übergibt er erst, wenn er ihn selbst im Browser benutzt hat:
+
+1. Den Ablauf vom Einstieg bis zum Abschluss durchgehen, dazu mindestens einen Abbruch und einen Fehlerfall.
+2. Den Ablauf schmal, breit und nur mit der Tastatur wiederholen.
+3. Jedes AK an der Stelle aufsuchen, die in der Zuordnung steht.
+4. Den Qualitätsmaßstab Punkt für Punkt prüfen und Mängel beheben.
+
+Im Ergebnisindex steht kurz, was geprüft wurde, was nicht prüfbar war und welche Mängel bleiben. „Geprüft“ heißt tatsächlich ausgeführt. Die Selbstprüfung ersetzt weder den Blick des RE noch die Integratorprüfung.
 
 ## Rückmeldungen und Zuständigkeiten
 
