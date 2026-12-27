@@ -83,7 +83,7 @@ class Project(unittest.TestCase):
 
     def starter(self,work,person='anna',integrate=None):
         """`work(folder,prompt)` plays the AI; it returns the exit code."""
-        def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=()):
+        def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=(),measure=None):
             begin();self.prompts.append((role,prompt))
             if work(Path(folder),prompt):raise ValueError('Prozess fehlgeschlagen')
         patcher=patch.object(d,'run_worker',side_effect=run_worker);patcher.start();self.addCleanup(patcher.stop)

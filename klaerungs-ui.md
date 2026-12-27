@@ -47,6 +47,10 @@ Gelb bedeutet überall: noch ohne Antwort.
 
 Die PBIs liest die UI über Git aus `pbis/feature-<Nummer>/`, ohne die Arbeitskopie zu ändern: während der Ausarbeitung aus dem neuesten Branch `<engine>/re-design-<Nummer>-…`, nach `RE-Ausarbeitung-bestaetigt` aus dem Hauptbranch. Der persönliche Token braucht dafür kein weiteres Recht, aber `git fetch` muss im Ordner des Fachprojekts ohne Passwortabfrage funktionieren. Gelingt es nicht, zeigt die UI den letzten bekannten Stand und sagt das. Eine abweichende PBI-Ablage aus `factory.md` kennt sie noch nicht.
 
+## Verbrauch
+
+Unter dem Titel eines Features steht, wie viele Läufe es bisher gebraucht hat, mit Tokens und geschätzten Kosten. Was darin zählt, steht in [label-automatisierung.md](label-automatisierung.md#verbrauch-je-lauf).
+
 ## UI-Entwurf ansehen und anmerken
 
 Der Tab zeigt den Entwurf so, wie ihn der UI-Designer gebaut hat; du kannst ihn direkt bedienen. „Breit ansehen“ gibt ihm die ganze Fensterbreite.

@@ -7,6 +7,7 @@ from pathlib import Path
 import threading
 from urllib.parse import urlencode, urlsplit
 
+import factory_usage as usage
 from factory_source import config as source_config
 from factory_source.base import answered
 from factory_source.common import APPROVAL, ENV_NAME, PERSONAL_ENV_NAME, PHASES, AccessError, TokenRejected, git_check, local_token
@@ -160,7 +161,8 @@ class Workspace:
             for f, d in zip(features, dialogs)]}
 
     def pbis(self, ref):
-        return self.pbi_reader.read(ref, self.connected().feature(ref).phase)
+        found = self.pbi_reader.read(ref, self.connected().feature(ref).phase)  # fetches all branches
+        return {**found, 'usage': usage.total(usage.of_feature(usage.entries(self.root), ref))}
 
     def ui(self, ref):
         return self.pbi_reader.ui(ref, self.connected().feature(ref).phase)

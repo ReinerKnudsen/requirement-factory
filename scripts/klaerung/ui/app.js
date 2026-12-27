@@ -533,6 +533,7 @@ async function loadPbis() {
 const OPEN_SECTIONS = ['Ergebnis und Nutzen', 'Akzeptanzkriterien'];  // all others open on demand
 
 function renderPbis() {
+  $('usage').textContent = pbis?.usage ? `Verbrauch: ${pbis.usage}` : '';
   const files = pbis?.files ?? [];
   const isPbi = file => file.name.startsWith('PBI-');
   const count = files.filter(isPbi).length;

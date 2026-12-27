@@ -133,6 +133,26 @@ python3 ../requirement-factory/scripts/factory_check.py
 
 Er prüft Python, Projektzuordnung, Git, KI-Anmeldung, Projektbot samt Merge-Recht, Phasenlabels, den persönlichen Zugang und die Grenzen der Worker. Jede Zeile mit `FEHLT` sagt, was zu tun ist.
 
+## Verbrauch je Lauf
+
+Der Dispatcher hält nach jedem Workerlauf fest, was er verbraucht hat: Rolle, Aufgabe, Feature, Modell, Tokens, Kosten, Dauer und ob der Lauf gelang. Die Zeile steht im Protokoll und bei GitHub Actions zusätzlich in der Zusammenfassung des Laufs.
+
+Dauerhaft liegt sie als eine kleine JSON-Datei je Lauf auf dem Branch `factory/verbrauch` des Fachprojekts. Der Branch berührt weder Main noch die Issues und startet keinen Worker. Er wird nie gemergt. Scheitert das Festhalten, läuft der Worker trotzdem normal weiter.
+
+Ansehen, im Ordner des Fachprojekts:
+
+```sh
+python3 ../requirement-factory/scripts/factory_usage.py              # eine Zeile je Feature
+python3 ../requirement-factory/scripts/factory_usage.py --feature 13 # jeder Lauf zu Feature 13
+```
+
+Die Klärungs-UI zeigt die Summe unter dem Titel des Features.
+
+- **Kosten** sind die Schätzung der Engine, keine Rechnung. Bei einem Abo sind es reine Rechenwerte. Codex meldet nur Tokens.
+- **Modell:** Codex nennt in seiner Ausgabe keines.
+- **Läufe des Integrators** über mehrere Features werden nicht aufgeteilt, sondern getrennt summiert.
+- **Nicht erfasst** ist der übergreifende Chat der Klärungs-UI.
+
 ## Requirements Designer nach Freigabe
 
 Entscheidung vom 19. Dezember 2026, siehe [DEC-018](decisions/DEC-018-freigabe-label-als-designauftrag.md). Setzt ein Mensch `RE-Umfang-bestaetigt`, startet der Requirements Designer. Neben dem Freigabe-Label dürfen noch `RE-Analyse` oder `RE-Umfang-zur-Sichtung` stehen; andere RE-Phasen verhindern den Start.

@@ -30,6 +30,7 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 from urllib.parse import urlencode, urlsplit
 
 import factory_activity as activity
@@ -37,6 +38,7 @@ import factory_engine as engines
 import factory_integrator as integrator
 import factory_junior as junior
 import factory_ui as ui
+import factory_usage as usage
 import factory_watch as watching
 from factory_dialog import (ALIGNED,CHECK_NOTE,CONSULT_ANSWER,CONSULT_QUESTION,DISPATCHER_NOTE,JUNIOR_REPORT,
                             JUNIOR_REVIEWED,MAX_ROUNDS,REACH_LABEL,UI_ACCEPTED,UI_REPORT,WORKER_PART,
@@ -621,15 +623,18 @@ def worker_hosts(bot,root):
     return engines.hosts_of(bot.project['web_url'],remote)
 
 
-def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=()):
-    """Run one engine process until it ends; `begin` is called once the process exists, before it gets the prompt."""
+def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=(),measure=None):
+    """Run one engine process until it ends; `begin` is called once the process exists, before it gets the prompt.
+
+    `measure` (factory_usage.Run) keeps what the run used, also if it failed.
+    """
     stop=threading.Event()
     def pulse():
         while not stop.wait(15):
             try:activity.heartbeat(path,run_id)
             except ValueError:pass
             health(path)
-    thread=None;process=None
+    thread=None;process=None;began=time.monotonic()
     try:
         with log.open('wb') as output:
             if os.name=='posix':os.chmod(log,0o600)
@@ -655,6 +660,9 @@ def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,host
     finally:
         stop.set()
         if thread:thread.join()
+        if measure and process is not None:
+            usage.report(measure,run_id=run_id,role=role,engine=engine,log=log.read_text(encoding='utf-8',errors='replace'),
+                         seconds=time.monotonic()-began,ok=process.returncode==0)
 
 
 def run_row(path,run_id):
@@ -778,7 +786,8 @@ def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_co
         def begin():
             if start_phase:bot.phase(iid,start_phase,current.get('updated_at'))
             activity.change(path,run_id,'running');mark('running')
-        run_worker(path,run_id,role,engine,folder,prompt,log,begin,hosts=worker_hosts(bot,root))
+        run_worker(path,run_id,role,engine,folder,prompt,log,begin,hosts=worker_hosts(bot,root),
+                   measure=usage.Run(root,mode,(iid,)))
         if branches!='analyst':
             request=open_request() or request
             if request:print(f'{"UI-Entwurf zu" if branches=="ui" else "Ausarbeitung von"} Issue #{iid}: {request}')
@@ -818,7 +827,8 @@ def launch_junior(path,bot,iid,root,worktrees,engine,start):
         run_id=run['id'];log=Path(path).parent/f'{run_id}.jsonl'
         folder=worktrees/f'factory-{bot.project["id"]}-{iid}-junior-{run_id[:8]}';folder.mkdir(parents=True)
         run_worker(path,run_id,junior.ROLE,engine,folder,junior.prompt(current.get('description') or '',files),log,
-                   lambda:activity.change(path,run_id,'running'),engines.text_command(engine))
+                   lambda:activity.change(path,run_id,'running'),engines.text_command(engine),
+                   measure=usage.Run(root,'junior',(iid,)))
         report=junior.report_text(log.read_text(encoding='utf-8',errors='replace'))
         if not report:raise ValueError('Der Junior Engineer hat keinen Bericht geliefert.')
         written=bot.write(iid,'comment',junior.comment(base,report))
@@ -850,7 +860,7 @@ def launch_integrator(path,bot,reason,sources,root,helper,worktrees,credential_r
         with activity.database(path) as con:
             con.execute('UPDATE runs SET workspace=?,input_ref=? WHERE id=?',(str(folder),f'{reason}; {numbers}; Main {base}',run_id))
         run_worker(path,run_id,integrator.ROLE,engine,folder,prompt,log,lambda:activity.change(path,run_id,'running'),
-                   hosts=worker_hosts(bot,root))
+                   hosts=worker_hosts(bot,root),measure=usage.Run(root,'integrate',tuple(s.iid for s in sources)))
         # Without a note the same work would start the next run again.
         for source in integrator.missing_notes(bot,sources,seen):
             bot.write(source.iid,'comment',f'{CHECK_NOTE}\nDer Lauf ist beendet, der Integrator hat zu diesem Feature aber kein Ergebnis festgehalten. (Vom Dispatcher vermerkt.)')
