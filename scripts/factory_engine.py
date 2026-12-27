@@ -86,35 +86,49 @@ def toml_table(values):
     return '{' + ','.join(quoted) + '}'
 
 
-def command(engine, folder, extra_dirs=(), hosts=()):
+def model_options(engine, choice):
+    """The options that select model and effort; none without a choice (factory_models.Choice)."""
+    if choice is None:
+        return []
+    if checked(engine) == 'codex':
+        return ['--model', choice.model, '-c', f'model_reasoning_effort="{choice.effort}"']
+    # Claude Code changes to the fallback by itself if the model is overloaded or gone.
+    fallback = ['--fallback-model', choice.fallback] if choice.fallback else []
+    return ['--model', choice.model, '--effort', choice.effort, *fallback]
+
+
+def command(engine, folder, extra_dirs=(), hosts=(), choice=None):
     """The command line that runs one worker in `folder` and reads its prompt from stdin."""
     if checked(engine) == 'codex':
-        return ['codex', 'exec', *codex_access(folder, hosts), '--cd', str(folder), '--json', '-']
+        return ['codex', 'exec', *model_options(engine, choice), *codex_access(folder, hosts), '--cd', str(folder), '--json', '-']
     # Claude: edits inside the worktree are allowed, shell use only for the bot helper
     # (python3) and git. Every other tool request is refused, nobody is there to approve it.
     args = ['claude', '-p', '--output-format', 'stream-json', '--verbose',
             '--permission-mode', 'acceptEdits',
             '--allowedTools', 'Bash(python3:*)', 'Bash(git:*)']
+    args += model_options(engine, choice)
     for directory in extra_dirs:
         args += ['--add-dir', str(directory)]
     return args
 
 
-def chat_command(engine, session=None):
+def chat_command(engine, session=None, choice=None):
     """The command line that answers one question from the files in the current folder, without changing anything.
 
     The prompt comes from stdin, the answer leaves as JSON lines. `session` continues a conversation.
     """
     if checked(engine) == 'codex':
         resume = ['resume', session] if session else []
-        return ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--json', *resume, '-']
+        return ['codex', 'exec', *model_options(engine, choice), '--sandbox', 'read-only', '--skip-git-repo-check',
+                '--json', *resume, '-']
     # Restricted: no shell, no web, no settings or hooks, and no file outside the current folder.
     resume = ['--resume', session] if session else []
     return ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-            '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--tools', 'Read,Grep,Glob', *resume]
+            '--restricted', '--strict-mcp-config', '--disable-slash-commands', *model_options(engine, choice),
+            '--tools', 'Read,Grep,Glob', *resume]
 
 
-def text_command(engine):
+def text_command(engine, choice=None):
     """The command line that answers from the prompt alone: no files, no shell, no tools, no memory.
 
     The options for Codex are explained in junior-review.md.
@@ -125,9 +139,9 @@ def text_command(engine):
                'features.request_permissions_tool')
         settings = [part for name in off for part in ('-c', f'{name}=false')]
         return ['codex', '--sandbox', 'read-only', '--ask-for-approval', 'never', *settings,
-                'exec', '--ephemeral', '--skip-git-repo-check', '--json', '-']
+                'exec', *model_options(engine, choice), '--ephemeral', '--skip-git-repo-check', '--json', '-']
     return ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--restricted', '--strict-mcp-config',
-            '--disable-slash-commands', '--no-session-persistence', '--tools', '']
+            '--disable-slash-commands', '--no-session-persistence', *model_options(engine, choice), '--tools', '']
 
 
 def environment(base):

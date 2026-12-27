@@ -133,6 +133,34 @@ python3 ../requirement-factory/scripts/factory_check.py
 
 Er prüft Python, Projektzuordnung, Git, KI-Anmeldung, Projektbot samt Merge-Recht, Phasenlabels, den persönlichen Zugang und die Grenzen der Worker. Jede Zeile mit `FEHLT` sagt, was zu tun ist.
 
+## Welches Modell ein Worker bekommt
+
+Die Zuordnung steht in [models.json](models.json), nicht im Code: Jede Aufgabe hat eine Stufe (`simple`, `standard`, `hard`), jede Stufe je Anbieter ein Modell, den Denkaufwand und ein Ersatzmodell. Keine KI wählt das Modell; die Aufgabe sagt schon, wie schwer sie ist. `hard` haben nur die erste Ausarbeitung und der Integrator.
+
+Ein Fachprojekt kann einzelne Angaben mit einer Datei `factory-models.json` neben `factory-source.json` ändern, zum Beispiel:
+
+```json
+{
+  "tasks": {"junior": {"level": "simple"}},
+  "providers": ["claude", "codex"]
+}
+```
+
+`providers` braucht nur, wer für einen Aufruf mit `--engine` den Anbieter wechseln will. Ohne diese Angabe ist nur der Anbieter aus `factory-source.json` erlaubt, damit keine Inhalte versehentlich an einen anderen gehen.
+
+Ist ein Ersatz nötig, weicht Claude Code selbst aus. Codex startet der Dispatcher einmal mit dem Ersatzmodell neu, aber nur, wenn der Worker noch nichts getan hat.
+
+### Modelltabelle pflegen
+
+Rhythmus: **einmal je Quartal**, außerdem bei einem neuen Modell oder einer Preisänderung.
+
+1. Verbrauch ansehen (`factory_usage.py`, siehe unten) und mit den Ergebnissen der Worker vergleichen.
+2. Modelle, Ersatzmodelle und Preise bei den Anbietern prüfen.
+3. `models.json` ändern und `reviewed` auf das Datum der Prüfung setzen, auch wenn sich sonst nichts ändert.
+4. Als Pull Request vorlegen; der RE gibt ihn frei. Fachprojekte bekommen den Stand mit dem nächsten Factory-Update.
+
+Ist die letzte Prüfung älter als `review_after_days`, erinnern Dispatcher, Prüfbefehl und `factory_usage.py` daran.
+
 ## Verbrauch je Lauf
 
 Der Dispatcher hält nach jedem Workerlauf fest, was er verbraucht hat: Rolle, Aufgabe, Feature, Modell, Tokens, Kosten, Dauer und ob der Lauf gelang. Die Zeile steht im Protokoll und bei GitHub Actions zusätzlich in der Zusammenfassung des Laufs.
@@ -148,8 +176,7 @@ python3 ../requirement-factory/scripts/factory_usage.py --feature 13 # jeder Lau
 
 Die Klärungs-UI zeigt die Summe unter dem Titel des Features.
 
-- **Kosten** sind die Schätzung der Engine, keine Rechnung. Bei einem Abo sind es reine Rechenwerte. Codex meldet nur Tokens.
-- **Modell:** Codex nennt in seiner Ausgabe keines.
+- **Kosten** sind eine Schätzung, keine Rechnung. Bei einem Abo sind es reine Rechenwerte. Claude meldet sie selbst; für Codex rechnet die Factory mit den Preisen der Modelltabelle.
 - **Läufe des Integrators** über mehrere Features werden nicht aufgeteilt, sondern getrennt summiert.
 - **Nicht erfasst** ist der übergreifende Chat der Klärungs-UI.
 

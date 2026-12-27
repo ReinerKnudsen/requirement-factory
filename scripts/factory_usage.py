@@ -22,6 +22,8 @@ import subprocess
 import sys
 import tempfile
 
+import factory_models as models
+
 BRANCH = 'factory/verbrauch'
 REMOTE_REF = f'refs/remotes/origin/{BRANCH}'
 TIMEOUT = 60  # seconds for one Git call
@@ -44,6 +46,7 @@ class Run:
     root: Path                  # the product repo
     task: str                   # the mode, for example 'design-review'
     features: tuple[int, ...]   # one issue, or several for the Integrator
+    choice: object = None       # factory_models.Choice: model, level and reason
 
 
 def read(log):
@@ -93,9 +96,23 @@ def _read_codex(usage, turn):
 
 
 def entry(run, *, run_id, role, engine, log, seconds, ok):
+    usage, choice = read(log), run.choice
+    if choice:
+        usage.models = usage.models or [choice.model]  # Codex does not name it
+        if usage.cost_usd is None and usage.input_tokens is not None and choice.price:
+            usage.cost_usd = cost(usage, choice.price)
     return {'version': 1, 'at': datetime.now(timezone.utc).isoformat(timespec='seconds'), 'run': run_id,
             'features': list(run.features), 'role': role, 'task': run.task, 'engine': engine,
-            **asdict(read(log)), 'seconds': round(seconds), 'ok': ok}
+            **asdict(usage), 'level': choice and choice.level, 'why': choice and choice.why,
+            'seconds': round(seconds), 'ok': ok}
+
+
+def cost(usage, price):
+    """From the price table; without a price for cached tokens they count like new ones."""
+    cached = usage.cached_tokens or 0
+    dollars = ((usage.input_tokens - cached) * price['input'] + cached * price.get('cached', price['input'])
+               + usage.output_tokens * price['output'])
+    return round(dollars / 1_000_000, 4)
 
 
 # --- showing ----------------------------------------------------------------------------------------
@@ -112,6 +129,8 @@ def line(row):
     """One run in one sentence, for the log and the summary of a CI run."""
     parts = [row['role'], ', '.join(f'#{n}' for n in row['features']), row['task'],
              ' + '.join(row['models']) or f'{row["engine"]}, Modell nicht gemeldet']
+    if row.get('why'):
+        parts.append(f'Stufe {row["level"]}: {row["why"]}')
     if row['input_tokens'] is None:
         parts.append('kein Verbrauch gemeldet')
     else:
@@ -244,6 +263,8 @@ def main(argv=None):
         rows = of_feature(rows, args.feature)
         print('\n'.join([*(f'{r["at"][:16].replace("T", " ")} UTC · {line(r)}' for r in rows),
                          total(rows) or 'Noch keine Läufe festgehalten.']))
+    if models.review_due():
+        print(f'\nHinweis: {models.review_due()}')
     return 0
 
 

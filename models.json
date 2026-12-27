@@ -1,0 +1,44 @@
+{
+  "reviewed": "2026-12-27",
+  "review_after_days": 92,
+  "tasks": {
+    "analyse":         {"level": "standard", "why": "Erstanalyse; der RE prüft jede Runde im Dialog"},
+    "answer":          {"level": "standard", "why": "Antworten einarbeiten; der RE prüft jede Runde"},
+    "consult":         {"level": "standard", "why": "Eng begrenzte Rückfrage mit Fundstelle"},
+    "concept-sync":    {"level": "standard", "why": "Schematisch, ändert aber Fachmodelle auf Main"},
+    "concept-change":  {"level": "standard", "why": "Ein Hinweis des Integrators mit Fundstelle"},
+    "junior-findings": {"level": "standard", "why": "Befunde des Juniors sortieren"},
+    "design":          {"level": "hard",     "why": "Erste Ausarbeitung: Fehler ziehen sich durch alles Weitere"},
+    "design-answer":   {"level": "standard", "why": "Die Antwort des Analysten einarbeiten"},
+    "design-review":   {"level": "standard", "why": "Einzelne Kommentare des RE einarbeiten"},
+    "design-change":   {"level": "standard", "why": "Ein Hinweis des Integrators mit Fundstelle"},
+    "design-ui":       {"level": "standard", "why": "Folgen eines UI-Entwurfs einarbeiten"},
+    "ui-design":       {"level": "standard", "why": "Der RE nimmt Skizzen und Prototyp selbst ab"},
+    "ui-review":       {"level": "standard", "why": "Der RE nimmt Skizzen und Prototyp selbst ab"},
+    "junior":          {"level": "standard", "why": "Liest nur Text; Kandidat für simple"},
+    "integrate":       {"level": "hard",     "why": "Widersprüche über mehrere Features finden"},
+    "chat":            {"level": "standard", "why": "Falsche Auskünfte würden den RE in die Irre führen"}
+  },
+  "levels": {
+    "claude": {
+      "simple":   {"model": "claude-haiku-5-5",  "effort": "medium", "fallback": "claude-sonnet-5-6"},
+      "standard": {"model": "claude-sonnet-5-6", "effort": "medium", "fallback": "claude-sonnet-5-5"},
+      "hard":     {"model": "claude-opus-5-6",   "effort": "high",   "fallback": "claude-opus-5-5"}
+    },
+    "codex": {
+      "simple":   {"model": "gpt-6-luna",  "effort": "medium", "fallback": "gpt-6.1-sol"},
+      "standard": {"model": "gpt-6.2-sol", "effort": "medium", "fallback": "gpt-6.1-sol"},
+      "hard":     {"model": "gpt-6.2-sol", "effort": "high",   "fallback": "gpt-6.1-sol"}
+    }
+  },
+  "models": {
+    "claude-haiku-5-5":  {"released": true, "price": {"input": 0.1, "output": 0.5}},
+    "claude-sonnet-5-5": {"released": true, "price": {"input": 2, "output": 10}},
+    "claude-sonnet-5-6": {"released": true, "price": {"input": 2, "output": 10}},
+    "claude-opus-5-5":   {"released": true, "price": {"input": 4, "output": 20}},
+    "claude-opus-5-6":   {"released": true, "price": {"input": 4, "output": 20}},
+    "gpt-6-luna":        {"released": true, "price": {"input": 0.1, "output": 0.5}},
+    "gpt-6.1-sol":       {"released": true, "price": {"input": 2, "output": 10}},
+    "gpt-6.2-sol":       {"released": true, "price": {"input": 2, "output": 10}}
+  }
+}

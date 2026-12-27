@@ -6,6 +6,7 @@ the RE's own login on this computer. The folder holds texts only, no access toke
 """
 from __future__ import annotations
 
+from functools import partial
 import json
 import os
 from pathlib import Path
@@ -15,6 +16,7 @@ import tempfile
 import threading
 
 import factory_engine as engines
+import factory_models as models
 from factory_source.common import AccessError
 
 from .access import PERSONAL_TOKENS
@@ -91,6 +93,12 @@ def write_snapshot(folder, files, before):
     return sorted(changed + removed)
 
 
+def chat_command(root, engine, session=None):
+    """The engine's chat command with the model the table assigns to the chat."""
+    models.check(root, engine, engine)
+    return engines.chat_command(engine, session, models.choose(root, engine, 'chat'))
+
+
 class Answer:
     """Collects one answer from the JSON lines of Claude Code or Codex."""
 
@@ -149,10 +157,11 @@ class Answer:
 class Chat:
     """One conversation, kept in memory until the UI stops."""
 
-    def __init__(self, workspace, command=engines.chat_command):
+    def __init__(self, workspace, command=None):
         self.workspace = workspace
         self.command = command
         self.engine = workspace.config.engine
+        command = command or partial(chat_command, workspace.root)
         self.lock = threading.Lock()
         self.folder = None
         self.files = {}

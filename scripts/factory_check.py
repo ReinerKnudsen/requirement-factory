@@ -111,6 +111,14 @@ class Check:
             raise Problem('Bitte einmal „codex login“ ausführen.')
         return (run(name, '--version').stdout.strip().splitlines() or [name])[-1]
 
+    def models(self):
+        import factory_models as models
+        engine = self.cfg.engine
+        table = models.check(self.root, engine, engine)
+        used = sorted({table['levels'][engine][task['level']]['model'] for task in table['tasks'].values()})
+        due = models.review_due()
+        return ', '.join(used) + (f'. Hinweis: {due}' if due else '')
+
     def sandbox(self):
         """The worker's own sandbox, tried without a worker."""
         import factory_engine as engines
@@ -152,6 +160,7 @@ STEPS = (
     ('Projekt', 'project', False),
     ('Git-Zugang', 'git_access', True),
     ('KI-Programm', 'engine', True),
+    ('Modelltabelle', 'models', True),
     ('MCP-Anbindungen für Worker', 'connections', True),
     ('Projektbot', 'bot_access', False),
     ('Merge durch den Bot', 'bot_merge', True),
