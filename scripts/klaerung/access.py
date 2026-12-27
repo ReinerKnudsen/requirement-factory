@@ -162,6 +162,12 @@ class Workspace:
     def pbis(self, ref):
         return self.pbi_reader.read(ref, self.connected().feature(ref).phase)
 
+    def ui(self, ref):
+        return self.pbi_reader.ui(ref, self.connected().feature(ref).phase)
+
+    def ui_page(self, ref, commit, name):
+        return self.pbi_reader.ui_page(ref, commit, name)
+
     def entries(self, ref):
         return self.pbi_reader.entries(ref, self.connected().feature(ref).phase)
 

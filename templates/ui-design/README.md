@@ -1,15 +1,9 @@
 # UI-Design-Arbeitsbereich
 
-Hier arbeitet der UI-Designer dieses Fachprojekts auf Grundlage eines ausdrücklich beauftragten Konzepts. Die Rollenregel steht in `ui-designer.md` der in `factory.md` gebundenen Factory-Version.
+Hier entstehen die UI-Entwürfe dieses Fachprojekts. Die Rollenregel steht in `ui-designer.md` der in `factory.md` gebundenen Factory-Version.
 
-- `vorlagen/`: Hier können REs vorhandene Ideen, Konzepte, Screenshots und Gestaltungsvorlagen ablegen. Der UI-Designer liest die zum Auftrag gehörenden Materialien selbst; Originale bleiben erhalten.
-- `gestaltung.md`: Gemeinsame Gestaltungsgrundlage aller Entwürfe mit Zielgeräten, Stil und wiederkehrenden Mustern. Der UI-Designer schlägt sie im ersten Auftrag vor, der RE bestätigt sie.
-- `entwuerfe/<konzeptreferenz>/`: Getrennte Ergebnisse je Konzept mit Eingabestand, Auftragsbeleg, Nutzerfluss, Ansichten/Zuständen, ggf. Prototyp, Zuordnung und offenen Punkten. Der UI-Designer legt den konkreten Ergebnisordner im beauftragten Umfang an.
+- `vorlagen/`: Ideen, Screenshots und Gestaltungsvorlagen des RE. Der UI-Designer liest sie selbst und verändert sie nicht.
+- `gestaltung.md`: Zielgeräte, Stil und wiederkehrende Muster für alle Entwürfe. Fehlt die Datei, schlägt der UI-Designer sie im ersten Lauf vor.
+- `entwuerfe/feature-<Nummer>/`: je Feature Ablauf, Prototyp und die Zuordnung zu den Akzeptanzkriterien.
 
-Eine Dateiablage startet keine Arbeit. Jede Entwurfsrolle benötigt einen eigenen ausdrücklichen Auftrag je Konzeptstand. Vorlagen sind nicht automatisch verbindliche Anforderungen. Quellenstand, Bindung und projektweite AN-IDs beachten. Führende Konzepte, PBIs, AK und Modelle werden verlinkt statt als unabhängige Kopien fortgeführt. Die Assistenten kümmern sich gemäß Projektregeln um Branches, Versionierung und Zusammenführung. Lokale Dateien sind erst nach ihrer Übernahme in der anderen Arbeitskopie verfügbar.
-
-Der tatsächliche Arbeitsbereich wird in `factory.md` unter „UI-Design-Arbeitsverzeichnis“ referenziert. Bestehende Projektkonventionen haben ihren dokumentierten Platz; eine Aktualisierung überschreibt keine Originale oder lokalen Anpassungen.
-
-## Direkte Annotationen
-
-Jede interaktive UI-Vorschau bietet Annotationen direkt an Komponenten. Mit Komponenten- und Versionsbezug abgegebene Rückmeldungen bearbeitet der UI-Designer sofort im bestehenden Konzeptauftrag; eine weitere Start-/Fortsetzungsbestätigung entfällt. Bei laufender Arbeit sofort sichtbar annehmen und geordnet nacheinander bearbeiten. Fragen beantworten und Wünsche kritisch prüfen, statt jede Annotation ungeprüft umzubauen. Eingang, Rückfragen und Ergebnis bleiben sichtbar. Neue Fachregeln, Konzeptwechsel und Umfangsänderungen gehen an Analyst/RE; PBI-/AK-Arbeit bleibt beim dafür beauftragten Requirements Designer. Kein Auftrag für andere Konzepte, Rollen oder Produktimplementierung.
+Der UI-Designer startet, wenn der RE eine Ausarbeitung annimmt, die ein UI verlangt. Eine neue Datei in diesem Ordner startet nichts.

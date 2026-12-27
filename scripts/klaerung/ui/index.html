@@ -56,18 +56,28 @@
       <div class="answer-foot"><p class="hint">Enter sendet, Umschalt+Enter beginnt eine neue Zeile.</p><button type="button" id="chat-stop" class="quiet" hidden>Abbrechen</button><button id="chat-send" class="primary" disabled>Fragen</button></div>
     </form>
   </section>
-  <aside id="draft-pane" class="draft-pane" aria-label="Konzept, PBIs und offene Punkte">
+  <aside id="draft-pane" class="draft-pane" aria-label="Konzept, PBIs, UI-Entwurf und offene Punkte">
     <button id="pane-feature" class="pane-feature" hidden></button>
     <div class="pane-head">
       <div class="documents" role="tablist" aria-label="Dokumente">
         <button id="show-draft" class="document-tab" role="tab" aria-controls="draft">Konzept</button>
         <button id="show-pbis" class="document-tab" role="tab" aria-controls="pbis">PBIs</button>
+        <button id="show-ui-draft" class="document-tab" role="tab" aria-controls="ui-draft" hidden>UI-Entwurf</button>
         <button id="show-open" class="document-tab" role="tab" aria-controls="open">Offen</button>
       </div>
       <button id="toggle-draft" class="toggle" aria-expanded="true"></button>
     </div>
     <div id="draft" class="draft" role="tabpanel" aria-labelledby="show-draft" tabindex="0"></div>
     <div id="pbis" class="draft" role="tabpanel" aria-labelledby="show-pbis" tabindex="0" hidden></div>
+    <div id="ui-draft" class="draft ui-draft" role="tabpanel" aria-labelledby="show-ui-draft" hidden>
+      <div class="ui-draft-bar">
+        <div id="ui-draft-pages" class="ui-draft-pages"></div>
+        <button id="ui-draft-note" class="secondary" aria-pressed="false">Anmerken</button>
+        <button id="ui-draft-wide" class="quiet" aria-pressed="false">Breit ansehen</button>
+      </div>
+      <p id="ui-draft-hint" class="hint"></p>
+      <iframe id="ui-draft-frame" title="UI-Entwurf" sandbox="allow-scripts"></iframe>
+    </div>
     <div id="open" class="draft" role="tabpanel" aria-labelledby="show-open" tabindex="0" hidden></div>
   </aside>
 </main>
@@ -95,6 +105,7 @@
   <h2 id="step-title"></h2>
   <p id="step-effect"></p>
   <p id="step-consequence"></p>
+  <p id="step-ui" hidden></p>
   <ul id="step-doubts" class="doubts"></ul>
   <p class="hint">Gesetzt wird das Label <code id="step-label"></code>.</p>
   <div class="dialog-actions"><button id="step-cancel" class="quiet">Abbrechen</button><button id="step-confirm" class="primary"></button></div>

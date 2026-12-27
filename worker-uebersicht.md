@@ -157,4 +157,4 @@ Nicht eingerichtet sind automatische Erkennung beliebiger Desktop-Sessions, nach
 
 ## Rollen für Requirements Design und UI-Design
 
-Neue PBI-/AK-Ausarbeitungen als `Requirements Designer`, UI-Aufträge als `UI-Designer` registrieren. Die Anzeige übernimmt diese frei benennbaren Rollen bereits; historische Ereignisse und Laufbezeichnungen bleiben erhalten. Jeder Lauf referenziert den eigenen ausdrücklich beauftragten Konzeptstand und tatsächlichen Ergebnisort. Für UI-Arbeit gilt [ui-designer.md](ui-designer.md); eine Laufregistrierung oder Rückmeldung ersetzt keine Beauftragung. Parallele UI-Arbeit überschreibt nicht eigenständig die führende Issuephase.
+Neue PBI-/AK-Ausarbeitungen als `Requirements Designer`, UI-Aufträge als `UI-Designer` registrieren. Die Anzeige übernimmt diese frei benennbaren Rollen bereits; historische Ereignisse und Laufbezeichnungen bleiben erhalten. Jeder Lauf nennt seinen Auslöser und den tatsächlichen Ergebnisort. Für UI-Arbeit gilt [ui-designer.md](ui-designer.md); eine Laufregistrierung oder Rückmeldung ersetzt keine Beauftragung.

@@ -19,6 +19,9 @@ export function openPoints(readme) {
   return points;
 }
 
+/** The line in which the Requirements Designer says whether the feature needs a UI, for example "UI: nötig für PBI-2-01, weil ..."; or ''. */
+export const uiDecision = readme => readme?.match(/^[ \t>*_-]*(UI:[ \t*_]*(?:nicht nötig|vorhanden|nötig).*)$/m)?.[1].replace(/\*/g, '').trim() ?? '';
+
 /** [text for the RE, text for the other assistants]; the line "Für die Assistenten" separates them. */
 export function splitReport(body) {
   const [forRe, ...rest] = body.split(/^[ \t#*_]*Für die Assistenten[ \t:*_]*$/m);

@@ -146,6 +146,16 @@ textarea.measure { position: absolute; visibility: hidden; height: 0; flex: none
 button.id { cursor: pointer; }
 .file { padding: 0; font: inherit; white-space: normal; text-align: left; }
 
+/* UI draft: the frame shows the page of the UI-Designer in the sandbox (server.py) */
+.ui-draft { display: flex; flex-direction: column; gap: 8px; overflow: hidden; padding-bottom: 14px; }
+.ui-draft-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; }
+.ui-draft-pages { display: flex; flex-wrap: wrap; gap: 4px; flex: 1; }
+.ui-draft-pages button { border: 1px solid var(--line); background: none; border-radius: 5px; padding: .2em .8em; font-size: 14px; }
+.ui-draft-pages button[aria-pressed=true], #ui-draft-note[aria-pressed=true] { background: var(--petrol); border-color: var(--petrol); color: var(--on-petrol); }
+.ui-draft iframe { flex: 1; min-height: 300px; width: 100%; border: 1px solid var(--line); border-radius: 6px; background: #fff; color-scheme: light; }
+.workspace.ui-draft-wide { grid-template-columns: minmax(0, 1fr); }
+.ui-draft-wide .talk, .ui-draft-wide .chat { display: none; }
+
 /* Notes on marked passages: petrol, because yellow means "needs an answer" */
 ::highlight(note) { background-color: light-dark(#bfe3ea, #1f5663); }
 .add-note { position: fixed; z-index: 1; box-shadow: 0 2px 10px rgb(10 20 26 / .35); }
@@ -212,6 +222,7 @@ dialog p { margin-bottom: 8px; }
   .draft-hidden .toggle { writing-mode: horizontal-tb; padding: 14px 24px; }
   .answer { min-height: 60vh; height: auto; }
   .answer textarea { min-height: 200px; }
+  .ui-draft iframe { min-height: 80vh; }
   .setup { margin: 0; padding: 24px; }
 }
 @media (prefers-reduced-motion: reduce) { * { scroll-behavior: auto !important; } }

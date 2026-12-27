@@ -38,49 +38,35 @@ Es gelten die [Branch- und Merge-Regeln](branch-und-merge-regeln.md): eigene auf
 
 ## Requirements Design und UI-Design
 
-Bestätigte Rollenaufteilung: Der bisherige Designer heißt **Requirements Designer**. Er überführt das mit dem RE abgeglichene Fachkonzept in fachlich geschnittene PBIs, prüfbare Akzeptanzkriterien, möglichst fachliche Testfälle und konkrete Abhängigkeiten. Der **UI-Designer** entwickelt daraus beziehungsweise früh auf Basis des Fachkonzepts eine zusammenhängende Bedienung. Er gestaltet vollständige fachliche Abläufe; ein PBI entspricht nicht automatisch einer Ansicht.
+Bestätigte Rollenaufteilung: Der bisherige Designer heißt **Requirements Designer**. Er überführt das mit dem RE abgeglichene Fachkonzept in fachlich geschnittene PBIs, prüfbare Akzeptanzkriterien, möglichst fachliche Testfälle und konkrete Abhängigkeiten. Der **UI-Designer** entwickelt daraus eine zusammenhängende Bedienung. Er gestaltet vollständige fachliche Abläufe; ein PBI entspricht nicht automatisch einer Ansicht.
 
 | Rolle | Zuständigkeit | Rückmeldung |
 | --- | --- | --- |
 | Analyst | Fachliches Ziel, Konzept, Rollen, Abläufe, Regeln und Modelle mit dem RE klären. | Fachliche Entscheidungen mit dem RE; nicht auflösbare Konflikte und Prioritäten an den PO. |
-| Requirements Designer | PBIs, AK, Testfallentwürfe und Abhängigkeiten für den beauftragten Stand beschreiben. | Ungeklärte Fachlichkeit an den Analysten; UI-Fragen an einen dafür beauftragten UI-Designer. |
-| UI-Designer | Nutzerführung, Informationsstruktur, Ansichten, Interaktionen und Zustände entwerfen; vorhandene Vorlagen kritisch nutzen. | Beschreibungsunklarheiten an den Requirements Designer; neue Fachregeln, Umfangsänderungen und Zielkonflikte an Analyst/RE. |
+| Requirements Designer | PBIs, AK, Testfallentwürfe und Abhängigkeiten für den beauftragten Stand beschreiben. | Ungeklärte Fachlichkeit an den Analysten; Ob ein PBI ein UI braucht, schlägt er vor; das UI entwirft der UI-Designer. |
+| UI-Designer | Nutzerführung, Informationsstruktur, Ansichten, Interaktionen und Zustände entwerfen; vorhandene Vorlagen kritisch nutzen. | Folgen für AK an den Requirements Designer, sobald der RE den Entwurf angenommen hat; Umfangsänderungen und Zielkonflikte an den RE. |
 | Integrator | Änderungen zwischen Features koordinieren: Widersprüche, Lücken und fehlende Folgen in Konzept, PBIs, AK und UI erkennen und delegieren (DEC-020). | PBI-/AK-Befunde an den Requirements Designer, UI-Befunde an den UI-Designer, Konzept und fachlichen Entscheidungsbedarf an den Analysten, der bei Bedarf den RE fragt. Keine eigenen fachlichen Änderungen. |
 
-**Jede Entwurfsrolle braucht einen ausdrücklichen Auftrag für genau ein Konzept in einem referenzierbaren Stand.** Der Auftrag nennt Rolle, Umfang, Eingabequellen, erwartetes Ergebnis und erlaubten Schreibbereich. Die Beauftragung des Requirements Designers startet keinen UI-Designer und umgekehrt. Für den Requirements Designer ist die Freigabe `RE-Umfang-bestaetigt` durch den RE dieser Auftrag (DEC-018). Darüber hinaus sind Konzeptbestätigung, andere Labels, frühere Aufträge oder neu abgelegte Vorlagen keine Beauftragung. Bei bereits konkret erteiltem Auftrag wird dieselbe Freigabe nicht erneut erfragt. Der Analyst kann parallel weitere Konzepte klären; zusätzliche Konzepte und Erweiterungen benötigen ihren eigenen Auftrag.
+**Beide Entwurfsrollen beauftragt der RE mit seinen Labels.** `RE-Umfang-bestaetigt` startet den Requirements Designer (DEC-018). `RE-Ausarbeitung-bestaetigt` startet den UI-Designer, wenn die Ausarbeitung mit der Zeile „UI: nötig …“ ein UI verlangt ([DEC-021](decisions/DEC-021-ui-designer-startet-nach-annahme.md)). Abgelegte Vorlagen, frühere Aufträge oder ein allgemeines „weiter“ sind keine Beauftragung.
 
-Der UI-Designer erhält im jeweiligen Fachrepository `ui-design/` als eigenes Arbeitsverzeichnis. Der Nutzer kann unter `ui-design/vorlagen/` Ideen, Konzepte und Vorlagen ablegen. Der UI-Designer liest die zum Auftrag gehörenden Materialien selbst und hält deren Quelle, Stand und Verbindlichkeit nachvollziehbar. Seine Ergebnisse liegen getrennt unter `ui-design/entwuerfe/<konzeptreferenz>/`. Originalvorlagen werden erhalten; ihr Inhalt wird nicht automatisch zur Anforderung. Die Ablage im Repository synchronisiert sich zwischen Arbeitskopien erst über die vereinbarte Git-Arbeit.
-
-Zum UI-Ergebnis gehören ein nachvollziehbarer Nutzerfluss, die wesentlichen Ansichten und relevanten Zustände, möglichst ein klickbarer Prototyp sowie die Zuordnung zu den verfügbaren Konzept-, PBI- und AK-Grundlagen. Offene Abdeckung und Fragen bleiben sichtbar; ein Prototyp allein belegt keine vollständige Anforderungsabdeckung. Bestehende Gestaltungsmuster werden genutzt, soweit sie das fachliche Ziel unterstützen. Unschlüssige Bedienwege werden mit konkreten Alternativen hinterfragt. Ein UI-Auftrag enthält keine automatische Beauftragung zur Produktimplementierung. Der UI-Designer stimmt zuerst Ablauf und Skizzen mit dem RE ab, danach entsteht der Prototyp. Lieferumfang, gemeinsame Gestaltungsgrundlage, Qualitätsmaßstab und Selbstprüfung beschreibt [UI-Designer](ui-designer.md#was-der-ui-designer-liefert).
-
-Der UI-Designer löst Gestaltungsfragen innerhalb seines Auftrags selbst. Neue fachliche Verpflichtungen werden als Vorschlag zurückgegeben; ergänzende Annahmen erhalten stabile AN-IDs. Er schreibt PBIs, AK oder führende Fachmodelle nicht stillschweigend um. Abgesehen vom nachfolgend verbindlich geregelten Annotationsweg ist eine Rückmeldung an eine Rolle kein neuer Arbeitsauftrag: Im bestehenden Auftrag bearbeitbare Korrekturen laufen direkt zurück, sonst wird eine passende Beauftragung angefragt. Der Integrator prüft vor Übernahme auch relevante Änderungen seit dem Eingabestand. Die führende Session koordiniert Issuephasen; ein paralleler UI-Auftrag überschreibt diese nicht eigenständig. Die Timeline benennt die tatsächliche Rolle.
+Der UI-Designer stimmt zuerst Ablauf und Skizzen ab und baut danach den klickbaren Prototyp. Er schreibt nur in seinen Entwurfsordner und in die gemeinsamen Muster unter `ui-design/`. Gestaltungsfragen löst er selbst; was sein Entwurf an AK ändert, bestätigt der RE mit der Annahme, und der Requirements Designer arbeitet es ein. Ein Prototyp beauftragt keine Produktimplementierung und belegt allein keine vollständige Anforderungsabdeckung.
 
 ```mermaid
 flowchart LR
-  A["Analyst und RE: abgeglichenes Konzept"] -.->|Eigener ausdrücklicher Auftrag| D["Requirements Designer: PBIs und AK"]
-  A -.->|Eigener ausdrücklicher Auftrag| U["UI-Designer: Bedienkonzept"]
-  U -->|Beschreibungsunklarheit| D
-  U -->|Fachliche Entscheidung| A
+  A["Analyst und RE: abgeglichenes Konzept"] -->|RE gibt Umfang frei| D["Requirements Designer: PBIs und AK"]
+  D -->|RE nimmt an, UI ist nötig| U["UI-Designer: Ablauf, dann Prototyp"]
+  U -->|Folgen für AK| D
   D --> I["Integrator: Gesamtabgleich"]
   U --> I
-  I -->|Korrekturen an zuständige Rolle| D
-  I -->|Korrekturen an zuständige Rolle| U
+  I -->|Befunde an zuständige Rolle| D
   I -->|Fachliche Klärung| A
 ```
 
-Visualisierungsprüfung: Die Darstellung zeigt getrennte Beauftragungen und gezielte Rückmeldungen. Die Rollen sind Arbeitsdefinitionen; daraus folgt kein gestarteter Agentenlauf. Einzelheiten und die wiederverwendbare Ablage stehen unter [UI-Designer](ui-designer.md).
+Visualisierungsprüfung: Die Darstellung zeigt die beiden Labels des RE als Auslöser und den Rückweg vom UI-Entwurf zu den AK. Einzelheiten stehen unter [UI-Designer](ui-designer.md).
 
-### Verbindliche Annotationen in interaktiven UI-Vorschauen
+### Anmerkungen an UI-Entwürfen
 
-Jede interaktive UI-Vorschau ermöglicht Annotationen direkt an den dargestellten Komponenten. Eine Annotation hält den Komponentenbezug, die betrachtete Entwurfsfassung und die Rückmeldung nachvollziehbar fest. Der RE muss seinen Hinweis nicht zusätzlich in einem anderen Kanal wiederholen.
-
-**Mit Abgabe einer Annotation wird ihre sofortige Bearbeitung durch den UI-Designer innerhalb des beauftragten Konzepts ausgelöst.** Eine weitere Start- oder Fortsetzungsbestätigung ist dafür nicht erforderlich. Der UI-Auftrag umfasst diesen Rückmeldeweg für genau seinen Konzeptstand; daraus entsteht keine Dauerfreigabe für weitere Konzepte. Annotationen werden nicht lediglich bis zu einem späteren manuellen Sammelauftrag aufbewahrt. Läuft bereits eine Bearbeitung am selben Entwurf, wird die neue Annotation unmittelbar angenommen und sichtbar vorgemerkt; die Änderungen werden geordnet nacheinander bearbeitet, damit sie sich nicht überschreiben.
-
-Sofortige Bearbeitung bedeutet kritische Prüfung und eine passende Reaktion, keinen ungeprüften Umbau: Änderungswünsche im erlaubten UI-Umfang werden umgesetzt, Fragen beantwortet und erkennbare Widersprüche mit Gründen und einem Vorschlag zurückgemeldet. Vor der Änderung prüft der UI-Designer, ob der Komponenten- und Versionsbezug noch passt. Bei unklarer Absicht oder überholtem Bezug stellt er eine gezielte Rückfrage. Relevante Annahmen erhalten die bestehenden beziehungsweise nächsten freien AN-IDs.
-
-Neue Fachregeln, Konzeptwechsel oder Umfangserweiterungen gehen an Analyst/RE; notwendige PBI-/AK-Änderungen an den dafür beauftragten Requirements Designer. Der UI-Designer nimmt sie nicht stillschweigend selbst vor. Unabhängige UI-Korrekturen können im bestehenden Auftrag weiterlaufen. Die Annotation beauftragt weder eine andere Rolle noch Produktimplementierung.
-
-An der Rückmeldung werden Eingang, laufende beziehungsweise vorgemerkte Bearbeitung, nötige Rückfrage und Ergebnis nachvollziehbar sichtbar. Das Ergebnis verweist auf den aktualisierten Entwurf oder begründet, weshalb eine Änderung Klärung benötigt. Technischer Abschluss ersetzt keine fachliche Bestätigung oder Integratorprüfung. Bereitstellung und tatsächliche Auslösung dieses Rückmeldewegs werden bei jeder interaktiven Vorschau geprüft; eine bloß kommentierbare Datei oder ein simuliert getesteter Startweg belegt keine funktionierende unmittelbare Bearbeitung.
+Der RE kann direkt an einer Komponente des Entwurfs etwas anmerken. Die Anmerkung nennt Komponente und Fassung und startet die Überarbeitung sofort, ohne weitere Bestätigung. Der UI-Designer prüft sie kritisch, setzt sie um, beantwortet sie oder widerspricht mit Grund und nennt das Ergebnis je Anmerkung. Kommt während eines Laufs eine weitere dazu, wird sie danach bearbeitet. Siehe [Klärungs-UI](klaerungs-ui.md#ui-entwurf-ansehen-und-anmerken).
 
 ## Kreativer Entwurfsdialog
 

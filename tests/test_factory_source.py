@@ -143,7 +143,7 @@ class GitHubTests(unittest.TestCase):
         self.bot.call = call
         result = self.bot.setup_labels()
         self.assertEqual(result['existing'], ['RE-Eingang'])
-        self.assertEqual(len(result['created']), 6)
+        self.assertEqual(len(result['created']), 7)
         posts = [c for c in fake.calls if c[0] == 'POST' and c[1].endswith('/labels')]
         self.assertEqual([p[2]['name'] for p in posts], result['created'])
         self.assertEqual(posts[0][2]['color'], '1D4ED8')

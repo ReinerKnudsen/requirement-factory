@@ -1,9 +1,10 @@
 import { DECISIONS, compose, endOf, idAt, openIds, parse, prepare, progress, setValue } from './answer.js';
 import { createChat } from './chat.js';
 import { composeNotes, highlight, noteFromSelection, rangeOf } from './notes.js';
-import { openPoints, splitReport } from './open.js';
-import { FINISHED, PHASES, STEPS, TAKES_NOTES, doubts, isBlocked } from './phases.js';
+import { openPoints, splitReport, uiDecision } from './open.js';
+import { FINISHED, PHASES, TAKES_NOTES, UI_DESIGN, doubts, isBlocked, stepOf } from './phases.js';
 import { el, richText } from './text.js';
+import { UI_DOCUMENT, createUiDraft } from './ui-draft.js';
 
 const $ = id => document.getElementById(id);
 const REFRESH_MS = 30_000;
@@ -12,9 +13,11 @@ let overview = null;
 let feature = null;          // the feature of the selected tab, as /api/features/<nr> returns it
 let pbis = null;             // its PBIs, as /api/features/<nr>/pbis returns them; null while loading
 let entries = {};            // what its ids stand for, as /api/features/<nr>/entries returns it
+let uiDraft = null;          // its UI draft, as /api/features/<nr>/ui returns it; null while loading
 let pbisLoaded = null;       // resolves when `pbis` is there
 let notes = [];              // notes on marked passages that are not sent yet
 let chatOpen = false;        // the left side shows the overarching chat instead of the dialog
+const DOCUMENTS = ['draft', 'pbis', 'ui-draft', 'open'];
 let confirmMissing = false;  // the person pressed send once although answers are missing
 let sending = false;
 let noticeOverride = '';
@@ -130,7 +133,7 @@ async function showSource({ ref, file, id, dialog }, note = null) {
   await pbisLoaded;
   showDraft(true);
   if (note) {
-    showDocument(note.document.startsWith('PBI-') ? 'pbis' : 'draft');
+    showDocument(note.document === UI_DOCUMENT ? 'ui-draft' : note.document.startsWith('PBI-') ? 'pbis' : 'draft');
     return showPassage(note);
   }
   showDocument(file ? 'pbis' : 'draft');
@@ -140,6 +143,11 @@ async function showSource({ ref, file, id, dialog }, note = null) {
     .filter(node => new RegExp(`${id}(?![\\d-]*\\d)`).test(node.textContent)).at(0);
   entry?.scrollIntoView({ block: 'center' });
 }
+
+const uiDraftView = createUiDraft({
+  onNote: note => TAKES_NOTES[feature.phase] && !$('note-dialog').open && editNote(note),
+  onWide: wide => $('workspace').classList.toggle('ui-draft-wide', wide),
+});
 
 function openChat() {
   chatOpen = true;
@@ -325,7 +333,7 @@ function renderContributions() {
 }
 
 function waitingText() {
-  const active = ['RE-Analyse', 'RE-Design'].includes(feature.phase);
+  const active = ['RE-Analyse', 'RE-Design', UI_DESIGN].includes(feature.phase);
   if (feature.next_phase === 'RE-Umfang-bestaetigt' && !active) return 'Keine offenen Fragen. Passt der Entwurf, gib ihn oben mit „Umfang bestätigen“ frei.';
   if (!active) return 'Keine offenen Fragen.';
   return overview.starts_automatically
@@ -409,6 +417,7 @@ function renderProgress() {
   }
   else if (ids.length) notice = missing.length ? `${ids.length - missing.length} von ${ids.length} beantwortet` : 'Alles beantwortet.';
   else if (feature.phase === 'RE-Design' && auto) notice = 'Dein Kommentar startet eine Überarbeitung der Ausarbeitung.';
+  else if (feature.phase === UI_DESIGN && auto) notice = 'Dein Kommentar startet eine Überarbeitung des UI-Entwurfs.';
   $('notice').textContent = noticeOverride || notice;
   $('notice').classList.toggle('warn', confirmMissing || unfinished.size > 0);
   $('keep-editing').hidden = !confirmMissing;
@@ -489,11 +498,17 @@ function asDocument(name, node) {
 
 async function loadPbis() {
   const { ref } = feature;
-  const [loaded, found] = await Promise.all([
+  const [loaded, found, draft] = await Promise.all([
     api(`features/${ref}/pbis`).catch(error => ({ files: [], error: error.message })),
     api(`features/${ref}/entries`).catch(() => entries),
+    api(`features/${ref}/ui`).catch(() => uiDraft),
   ]);
   if (ref !== feature.ref) return;
+  if (JSON.stringify(draft) !== JSON.stringify(uiDraft)) {
+    uiDraft = draft;
+    renderUiDraft();
+    renderNextStep();
+  }
   const newEntries = JSON.stringify(found) !== JSON.stringify(entries);
   if (!newEntries && pbis && JSON.stringify(loaded) === JSON.stringify(pbis)) return;
   pbis = loaded;
@@ -538,6 +553,13 @@ function renderPbis() {
   $('pbis').scrollTop = scroll;
 }
 
+/** The tab exists only once there is a draft; the choice of the RE is kept for features that have one. */
+function renderUiDraft() {
+  uiDraftView.render(feature.ref, uiDraft, Boolean(TAKES_NOTES[feature.phase]));
+  $('show-ui-draft').hidden = !uiDraft?.files.length;
+  showDocument(localStorage.getItem('document') ?? 'draft', false);
+}
+
 /** Everything still open, by who has to act. It is read anew every time, so settled points disappear by themselves. */
 function renderOpen() {
   const readme = pbis?.files.find(file => file.name === 'README.md')?.text;
@@ -566,19 +588,22 @@ function showFile(name) {
   node.scrollIntoView();
 }
 
-function showDocument(name) {
-  for (const id of ['draft', 'pbis', 'open']) {
+function showDocument(name, remember = true) {
+  if (!DOCUMENTS.includes(name)) name = 'draft';
+  if (remember) localStorage.setItem('document', name);
+  if (name === 'ui-draft' && $('show-ui-draft').hidden) name = 'draft';
+  for (const id of DOCUMENTS) {
     $(id).hidden = id !== name;
     $(`show-${id}`).setAttribute('aria-selected', id === name);
   }
-  localStorage.setItem('document', name);
+  if (name !== 'ui-draft') uiDraftView.setWide(false);
 }
 
 // --- notes on marked passages ----------------------------------------------------------
 function renderNotes() {
   $('notes').hidden = !notes.length;
   $('notes').replaceChildren(...notes.map(note => {
-    const lost = note.quote && !rangeOf(note) && (pbis || ['Konzept', 'Anliegen'].includes(note.document));
+    const lost = note.quote && note.document !== UI_DOCUMENT && !rangeOf(note) && (pbis || ['Konzept', 'Anliegen'].includes(note.document));
     const show = el('button', { type: 'button', className: 'note-place', textContent: note.place, title: note.quote, onclick: () => showPassage(note) });
     const edit = el('button', { type: 'button', className: 'quiet', textContent: 'Ändern', onclick: () => editNote(note) });
     const remove = el('button', { type: 'button', className: 'quiet', textContent: 'Entfernen', onclick: () => changeNotes(notes.filter(n => n !== note)) });
@@ -616,6 +641,10 @@ function editNote(note) {
 }
 
 function showPassage(note) {
+  if (note.document === UI_DOCUMENT) {
+    showDraft(true);
+    return showDocument('ui-draft');
+  }
   const range = rangeOf(note);
   if (!range) return;
   const start = range.startContainer.parentElement;
@@ -652,17 +681,21 @@ function showDraft(visible) {
 
 // --- label steps -----------------------------------------------------------------------
 function renderNextStep() {
-  const step = STEPS[feature.next_phase];
+  const step = stepOf(feature, uiDraft);
   $('next-step').hidden = !step;
   $('next-step').textContent = step ? step.action : '';
 }
 
 function openStepDialog() {
-  const step = STEPS[feature.next_phase];
+  const step = stepOf(feature, uiDraft);
   const reasons = doubts(feature, openIds(feature), Boolean(message()));
   $('step-title').textContent = `${step.action}: ${feature.title}`;
   $('step-effect').textContent = step.effect;
   $('step-consequence').textContent = overview.starts_automatically ? step.automatic : step.manual;
+  // Accepting the elaboration confirms this line too, and with it whether the UI-Designer starts.
+  const decision = feature.phase === 'RE-Design' ? uiDecision(pbis?.files.find(file => file.name === 'README.md')?.text) : '';
+  $('step-ui').hidden = !decision;
+  $('step-ui').textContent = `${decision} ${decision.startsWith('UI: nötig') ? 'Der UI-Designer beginnt danach.' : 'Der UI-Designer beginnt deshalb nicht.'} Passt das nicht, schreib es als Kommentar.`;
   $('step-doubts').replaceChildren(...reasons.map(textContent => el('li', { textContent })));
   $('step-doubts').hidden = !reasons.length;
   $('step-label').textContent = feature.next_phase;
@@ -709,17 +742,19 @@ function renderFeature(switched) {
   $('phase').textContent = PHASES[feature.phase] ?? 'Ohne RE-Phase';
   $('source').href = feature.url;
   $('source').textContent = overview.connector === 'github' ? 'In GitHub öffnen' : 'In GitLab öffnen';
-  renderNextStep();
   const scroll = [$('contributions').scrollTop, $('draft').scrollTop];
   if (switched) {
     pbis = null;
+    uiDraft = null;
     entries = {};
     notes = JSON.parse(store.read(notesKey(feature.ref)) || '[]');
     $('pbis').replaceChildren();
     renderPbis();
+    renderUiDraft();
   }
   renderContributions();
   renderDraft();
+  renderNextStep();
   renderOpen();
   renderNotes();
   [$('contributions').scrollTop, $('draft').scrollTop] = switched ? [0, 0] : scroll;
@@ -784,6 +819,7 @@ $('start-cancel').addEventListener('click', () => $('start-dialog').close());
 $('toggle-draft').addEventListener('click', () => showDraft($('workspace').classList.contains('draft-hidden')));
 $('show-draft').addEventListener('click', () => showDocument('draft'));
 $('show-pbis').addEventListener('click', () => showDocument('pbis'));
+$('show-ui-draft').addEventListener('click', () => showDocument('ui-draft'));
 $('show-open').addEventListener('click', () => showDocument('open'));
 $('entry-close').addEventListener('click', () => $('entry-dialog').close());
 $('entry-back').addEventListener('click', () => {
@@ -816,6 +852,6 @@ document.addEventListener('visibilitychange', () => document.hidden || refresh()
 setInterval(() => document.hidden || sending || refresh(), REFRESH_MS);
 
 showDraft(localStorage.getItem('draft visible') !== 'false');
-showDocument(['pbis', 'open'].includes(localStorage.getItem('document')) ? localStorage.getItem('document') : 'draft');
+showDocument(localStorage.getItem('document') ?? 'draft', false);
 setUpDivider();
 refresh();

@@ -17,8 +17,17 @@ FILES = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascrip
          '/phases.js': ('phases.js', 'text/javascript'), '/text.js': ('text.js', 'text/javascript'),
          '/answer.js': ('answer.js', 'text/javascript'), '/notes.js': ('notes.js', 'text/javascript'),
          '/chat.js': ('chat.js', 'text/javascript'), '/open.js': ('open.js', 'text/javascript'),
+         '/ui-draft.js': ('ui-draft.js', 'text/javascript'),
          '/style.css': ('style.css', 'text/css')}
-FEATURE = re.compile(r'/api/features/([1-9]\d{0,8})(/answer|/phase|/pbis|/entries)?')
+FEATURE = re.compile(r'/api/features/([1-9]\d{0,8})(/answer|/phase|/pbis|/entries|/ui)?')
+# One page of a UI draft, for the frame in the tab "UI-Entwurf".
+DRAFT = re.compile(r'/ui/([1-9]\d{0,8})/([0-9a-f]{40})/(\w[\w.-]*\.html)')
+PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
+               "img-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+# A draft is written by an AI and runs scripts. The sandbox gives it an origin of its own: it can neither
+# call this server nor read what the page around it stores, and it loads nothing from anywhere.
+DRAFT_POLICY = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
+                "img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 MAX_BODY = 200_000
 
 
@@ -47,6 +56,13 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, self.workspace.pbis(int(match[1])))
         if match and match[2] == '/entries':
             return self._json(200, self.workspace.entries(int(match[1])))
+        if match and match[2] == '/ui':
+            return self._json(200, self.workspace.ui(int(match[1])))
+        page = DRAFT.fullmatch(path)
+        if page:
+            script = (UI / 'annotate.js').read_text(encoding='utf-8')
+            html = self.workspace.ui_page(int(page[1]), page[2], page[3])
+            return self._send(200, f'{html}\n<script>\n{script}</script>\n'.encode(), 'text/html', DRAFT_POLICY)
         return self._json(404, {'error': 'Nicht gefunden.'})
 
     def _post(self, path):
@@ -91,15 +107,13 @@ class Handler(BaseHTTPRequestHandler):
     def _json(self, status, data):
         self._send(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json')
 
-    def _send(self, status, body, content_type):
+    def _send(self, status, body, content_type, policy=PAGE_POLICY):
         self.send_response(status)
         self.send_header('Content-Type', content_type + '; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
         self.send_header('Cache-Control', 'no-store')
         self.send_header('X-Content-Type-Options', 'nosniff')
-        self.send_header('Content-Security-Policy',
-                         "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
-                         "img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+        self.send_header('Content-Security-Policy', policy)
         self.end_headers()
         self.wfile.write(body)
 

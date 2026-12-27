@@ -44,4 +44,4 @@ Der Auftrag umfasst die vereinbarte Anforderungsbearbeitung, keine Implementieru
 
 Herkunft und Anpassungen: [Auswahl der Webinar-Vorlagen](../../../agents-and-skills.md).
 
-Die Rolle für PBI-/AK-Beschreibungen heißt Requirements Designer. Ein UI-Designer erhält einen eigenen ausdrücklichen Auftrag je Konzeptstand gemäß `ui-designer.md`; der Auftrag dieser Rolle wird weder durch eine PBI-Ausarbeitung noch durch abgelegte Vorlagen erteilt.
+Die Rolle für PBI-/AK-Beschreibungen heißt Requirements Designer. Der UI-Designer startet nach der Annahme, wenn die README der PBI-Ablage „UI: nötig“ nennt (DEC-021, `ui-designer.md`); abgelegte Vorlagen beauftragen ihn nicht.

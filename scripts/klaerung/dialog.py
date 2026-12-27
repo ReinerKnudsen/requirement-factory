@@ -23,8 +23,9 @@ OPEN, CONFIRMED, REJECTED, CHANGED, ANSWERED = 'offen', 'bestätigt', 'abgelehnt
 ADOPTED = 'mit Freigabe übernommen'
 
 # After these phases the RE has approved the concept (DEC-018), so nothing older is open any more.
-APPROVED_PHASES = {'RE-Umfang-bestaetigt', 'RE-Design', 'RE-Ausarbeitung-bestaetigt', 'RE-QS'}
-FINISHED_PHASES = {'RE-Ausarbeitung-bestaetigt', 'RE-QS'}
+APPROVED_PHASES = {'RE-Umfang-bestaetigt', 'RE-Design', 'RE-Ausarbeitung-bestaetigt', 'RE-UI-Design', 'RE-QS'}
+# The elaboration is accepted, also while the UI-Designer works.
+FINISHED_PHASES = {'RE-Ausarbeitung-bestaetigt', 'RE-UI-Design', 'RE-QS'}
 
 # "AN-12-03" is the third assumption of feature 12; "AN-03" is the older numbering across all features.
 NUMBER = r'(\d{1,4}(?:-\d{1,3})?)'
