@@ -100,7 +100,7 @@ In der Fachprojekt-Session lautet der Auftrag:
 
 Der Helfer unterstützt Identitätsprüfung, Lesen von Issues und Kommentaren, beauftragte Kommentare, Beschreibungspflege mit Standvergleich und additive Labelwechsel. Er speichert keine Tokens und folgt keinen HTTP-Weiterleitungen. Ein erfolgreiches `check` belegt noch keinen Schreibzugriff; dieser zeigt sich erst an einem tatsächlich beauftragten Beitrag. Die Zugangsdatei wird nicht versioniert oder als Shellskript ausgeführt.
 
-Für zusätzliche Arbeitsplätze steht die [Onboarding-Anleitung](onboarding-re.md) mit getrennten Abschnitten für macOS, Windows und Linux bereit. Der Installer `scripts/install_factory_skills.py` stellt standardmäßig nur den Analysten-Skill und einen lokalen Methodenpfad bereit; `--with-maintenance` bleibt dem dafür zuständigen Arbeitsplatz vorbehalten.
+Für zusätzliche Arbeitsplätze steht die [Onboarding-Anleitung](onboarding-re.md) mit getrennten Abschnitten für macOS, Windows und Linux bereit. Der Installer `scripts/install_factory_skills.py` stellt standardmäßig den Analysten-Skill, den Skill für Azure DevOps und einen lokalen Methodenpfad bereit; `--with-maintenance` bleibt dem dafür zuständigen Arbeitsplatz vorbehalten.
 
 Menschliche REs verwenden weiterhin ihre eigenen Konten; die Analysten-Session nutzt bei Projektbeiträgen gezielt den technischen Zugang. Dieser wird getrennt von der persönlichen Standardanmeldung verwaltet, damit die Projektbindung nicht den Zugang zu anderen Repositories ersetzt. Geheimnisse stehen weder in `factory.md` noch in Issues. Dort werden nur Identität und der zulässige Zugriffsweg referenziert. Für reine Issuepflege werden passende begrenzte Rechte vorgesehen; administrative Einrichtung und Updates bleiben ein gesonderter Auftrag.
 

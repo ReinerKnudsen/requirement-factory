@@ -158,6 +158,12 @@ class GitLabConnector(Connector):
         return sorted(result, key=lambda c: c.created_at)
 
     # --- writing ----------------------------------------------------------
+    def create_issue(self, title, body):
+        """A new issue without labels, assigned to the person this access belongs to."""
+        guard_text(title + body, self.token)
+        return self.call('POST', self.prefix + 'issues',
+                         {'title': title, 'description': body, 'assignee_ids': [self.user['id']]})
+
     def write(self, iid, kind, body, expected=None):
         guard_text(body, self.token)
         endpoint = self.issue_path(iid)
