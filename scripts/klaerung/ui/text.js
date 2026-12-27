@@ -86,10 +86,14 @@ export function richText(text, { idNode, fileNode = label => label, refNode = id
       result.append(el('div', { className: 'gap' }));
       continue;
     }
-    const heading = line.match(/^#{1,6} (.*)/)?.[1] ?? (draft && DRAFT_HEADING.test(line) ? line : null);
+    const [, marks, title] = line.match(/^(#{1,6}) (.*)/) ?? [];
+    const heading = title ?? (draft && DRAFT_HEADING.test(line) ? line : null);
     const item = line.match(/^(\s*)([-*]|\d+[.)])\s+(.*)/);
-    if (heading) result.append(el('h3', {}, ...inline(heading, make)));
-    else if (item) {
+    if (heading) {
+      const node = el('h3', {}, ...inline(heading, make));
+      if (marks) node.dataset.level = marks.length;
+      result.append(node);
+    } else if (item) {
       const node = el('div', { className: item[1] ? 'item nested' : 'item' },
         el('span', { className: 'bullet', textContent: /\d/.test(item[2]) ? item[2] : '•' }),
         el('div', {}, ...inline(item[3], make, criterionId(item[3]))));
@@ -98,6 +102,30 @@ export function richText(text, { idNode, fileNode = label => label, refNode = id
     const defined = line.match(DEFINITION);
     const extra = defined && after(assumptionId(defined[1]));
     if (extra) result.append(extra);
+  }
+  return result;
+}
+
+/**
+ * Put every section ("## Heading") of `richText` into a part of its own that opens and closes.
+ * What stands above the first heading gets the name `intro`. `isOpen(name)` decides how a part starts.
+ */
+export function collapsible(content, { intro, isOpen }) {
+  const result = document.createDocumentFragment();
+  const section = (name, heading) => {
+    const node = el('details', { className: 'section', open: isOpen(name) }, el('summary', {}, heading));
+    node.dataset.section = name;
+    result.append(node);
+    return node;
+  };
+  let current = null;
+  for (const node of [...content.childNodes]) {
+    if (node.dataset.level === '2') current = section(node.textContent, node);
+    else {
+      if (!current && node.className === 'gap') continue;
+      current ??= section(intro, intro);
+      current.append(node);
+    }
   }
   return result;
 }
