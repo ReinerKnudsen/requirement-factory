@@ -160,7 +160,7 @@ Erst nach der Freigabe mit `RE-Umfang-bestaetigt` arbeitet der Requirements Desi
 
 Der Integrator delegiert Befunde, deren Regel entschieden ist, an den Requirements Designer und alles fachlich Ungeklärte an den Analysten, der bei Bedarf den RE fragt. Der bestehende [Junior-Review](junior-review.md) startet erst nach der Annahme der Ausarbeitung durch den RE (`RE-Ausarbeitung-bestaetigt`); sein begrenzter Input und sein fehlendes Memory bleiben unverändert.
 
-Nur freigegebene Ergebnisse werden später nach DevOps veröffentlicht. Interne Kommentare werden nicht mitkopiert. Veröffentlichung und Übernahme späterer Änderungen benötigen einen eigenen nachvollziehbaren Auftrag; eine Synchronisation ist nicht eingerichtet.
+Nur freigegebene Ergebnisse werden später nach DevOps veröffentlicht. Interne Kommentare werden nicht mitkopiert. Veröffentlichung und Übernahme späterer Änderungen benötigen einen eigenen nachvollziehbaren Auftrag; eine Synchronisation ist nicht eingerichtet. Die Ausgabe zum Kopieren beschreibt [azure-devops.md](azure-devops.md).
 
 ## Installation und erste Erprobung
 

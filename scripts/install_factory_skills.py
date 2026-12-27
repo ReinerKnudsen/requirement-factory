@@ -10,7 +10,7 @@ import subprocess
 import sys
 
 RECORD = '.factory-skill-install.json'
-SELECTED = ('use-analyst',)
+SELECTED = ('use-analyst', 'azure-devops')
 MAINTENANCE = ('initialize-factory', 'update-factory')
 # Where each AI looks for personal skills.
 SKILL_DIRS = {'claude': Path.home()/'.claude/skills', 'codex': Path.home()/'.codex/skills'}

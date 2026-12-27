@@ -72,6 +72,7 @@ Nutze bei eingerichteter paralleler Arbeit [worker-uebersicht.md](worker-uebersi
 | Factory-Anbindung in einem Fachprojekt automatisch einrichten | .agents/skills/initialize-factory/SKILL.md |
 | Bestehende Factory-Anbindung ausdrücklich aktualisieren | .agents/skills/update-factory/SKILL.md |
 | Projektgebundenen Analysten über lokale .env.analyst verbinden oder nutzen | .agents/skills/use-analyst/SKILL.md |
+| Feature aus Azure DevOps übernehmen oder fertige PBIs dafür ausgeben (nur in der Sitzung des RE) | .agents/skills/azure-devops/SKILL.md |
 | Neuen Arbeitsbereich planen oder in Epic, Feature und PBI zerlegen | .agents/skills/plan-work/SKILL.md |
 | Bestehende PBI-Entwürfe klären und überarbeiten | .agents/skills/groom-backlog/SKILL.md |
 | Umsetzungsreife ohne Änderungen prüfen | .agents/skills/check-readiness/SKILL.md |

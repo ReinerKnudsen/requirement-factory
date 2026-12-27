@@ -48,6 +48,19 @@ def split_body(body):
     return (head + tail).strip(), draft.strip()
 
 
+def keep_out_of_git(root, name):
+    """Ignore a local file through .git/info/exclude, so the product repository needs no commit for it."""
+    if git_check(root, 'check-ignore', '-q', '--', name).returncode == 0:
+        return
+    found = git_check(root, 'rev-parse', '--git-path', 'info/exclude')
+    if found.returncode:
+        raise AccessError('Der Ordner ist kein Git-Checkout.')
+    exclude = root / found.stdout.strip()
+    exclude.parent.mkdir(parents=True, exist_ok=True)
+    text = exclude.read_text(encoding='utf-8') if exclude.exists() else ''
+    exclude.write_text(text + ('' if not text or text.endswith('\n') else '\n') + name + '\n', encoding='utf-8')
+
+
 class Workspace:
     def __init__(self, root, transport=None):
         self.root = Path(root).resolve()
@@ -75,7 +88,7 @@ class Workspace:
         if token == self._bot_token():
             raise AccessError(f'Das ist der Token des Bots aus {ENV_NAME}. Hier gehört dein persönlicher Token hin.')
         source = connect_person(self.config, token, self.transport)
-        self._keep_out_of_git()
+        keep_out_of_git(self.root, PERSONAL_ENV_NAME)
         path = self.root / PERSONAL_ENV_NAME
         if path.is_symlink():
             raise AccessError(f'{PERSONAL_ENV_NAME} ist ein Link; bitte entfernen.')
@@ -90,18 +103,6 @@ class Workspace:
             return local_token(self.root, self.config.token)
         except AccessError:
             return None  # no bot access on this computer
-
-    def _keep_out_of_git(self):
-        """Ignore .env.re through .git/info/exclude, so the product repository needs no commit for it."""
-        if git_check(self.root, 'check-ignore', '-q', '--', PERSONAL_ENV_NAME).returncode == 0:
-            return
-        found = git_check(self.root, 'rev-parse', '--git-path', 'info/exclude')
-        if found.returncode:
-            raise AccessError('Der Ordner ist kein Git-Checkout.')
-        exclude = self.root / found.stdout.strip()
-        exclude.parent.mkdir(parents=True, exist_ok=True)
-        text = exclude.read_text(encoding='utf-8') if exclude.exists() else ''
-        exclude.write_text(text + ('' if not text or text.endswith('\n') else '\n') + PERSONAL_ENV_NAME + '\n', encoding='utf-8')
 
     def connected(self):
         if self.source is None:

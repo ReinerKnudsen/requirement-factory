@@ -37,7 +37,11 @@ Die persönliche `engineer-requirements`-Skill ist ein älterer Entwurf und pass
 
 ## Analystenzugang und Arbeitsplatzbereitstellung
 
-[use-analyst](.agents/skills/use-analyst/SKILL.md) verbindet die beauftragte Featureanalyse mit einem lokalen Projektbotzugang aus `.env.analyst`. Der Helfer akzeptiert nur einen geprüften Projektbot für das Zielprojekt, verwendet die HTTPS-API direkt und verändert keine persönliche GitLab-Anmeldung. Der [Installer](scripts/install_factory_skills.py) stellt standardmäßig nur diesen Skill auf einem weiteren Arbeitsplatz bereit; Initialisierung und Update werden mit `--with-maintenance` ausdrücklich ergänzt. Die [Onboarding-Anleitung](onboarding-re.md) trennt Softwareeinrichtung, lokale Geheimnisbereitstellung, Verbindungsprüfung und den ersten echten RE-Durchlauf.
+[use-analyst](.agents/skills/use-analyst/SKILL.md) verbindet die beauftragte Featureanalyse mit einem lokalen Projektbotzugang aus `.env.analyst`. Der Helfer akzeptiert nur einen geprüften Projektbot für das Zielprojekt, verwendet die HTTPS-API direkt und verändert keine persönliche GitLab-Anmeldung. Der [Installer](scripts/install_factory_skills.py) stellt standardmäßig diesen und den Skill `azure-devops` auf einem weiteren Arbeitsplatz bereit; Initialisierung und Update werden mit `--with-maintenance` ausdrücklich ergänzt. Die [Onboarding-Anleitung](onboarding-re.md) trennt Softwareeinrichtung, lokale Geheimnisbereitstellung, Verbindungsprüfung und den ersten echten RE-Durchlauf.
+
+## Austausch mit Azure DevOps
+
+[azure-devops](.agents/skills/azure-devops/SKILL.md) übernimmt in der Sitzung des RE ein Feature aus Azure DevOps und gibt angenommene PBIs kopierfertig ohne interne IDs aus. Azure DevOps wird dabei nur gelesen. Regeln und Felder stehen in [azure-devops.md](azure-devops.md).
 
 ## Zusammenspiel der übernommenen Definitionen
 
