@@ -3,10 +3,11 @@
 // A note is {document, place, start, text, quote, comment}. `start` and `text` find the passage
 // again in the document's plain text; `place` and `quote` tell the reader where it is.
 
+import { criterionId } from './text.js';
+
 const MAX_QUOTE = 300;
 const ENTRY = /^(AK|TF|DEP|AN)-\d[\d-]*/;
 const LABELLED = /^AK-\d/;
-const CRITERION = /\((AK-\d[\d-]*)\)\s*$/;
 
 /** One comment section per note. The quotation mark keeps a quoted "F1.1: ..." from counting as an answer. */
 export function composeNotes(notes) {
@@ -27,9 +28,6 @@ export function findPassage(whole, { text, start }) {
 }
 
 const elementOf = node => (node.nodeType === Node.ELEMENT_NODE ? node : node.parentElement);
-
-/** "AK-3-01-02" of a criterion written as list item "Text. (AK-3-01-02)", otherwise null. */
-export const criterionId = text => text.match(CRITERION)?.[1] ?? null;
 
 const isPlace = node => {
   if (node.tagName === 'STRONG') return LABELLED.test(node.textContent);

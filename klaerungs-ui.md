@@ -36,14 +36,40 @@ Die Trennung ist nötig, weil der Assistent nur auf Beiträge von Menschen reagi
 ## Aufbau
 
 - **Tabs:** jedes offene Issue mit RE-Label. Die gelbe Zahl nennt die offenen Punkte. Features mit `RE-Ausarbeitung-bestaetigt` sind ausgeblendet; „Abgeschlossene zeigen“ blendet sie ein. Die Wahl bleibt im Browser gespeichert.
-- **Links oben:** die aktuelle Runde und alles, was aus früheren Runden noch offen ist. Ältere Beiträge sind eingeklappt.
+- **Links oben:** die aktuelle Runde und alles, was aus früheren Runden noch offen ist. Ältere Beiträge sind eingeklappt, ebenso die Arbeit der Assistenten untereinander (siehe [unten](#was-eingeklappt-ist)).
 - **Links unten:** das Antwortfeld mit allen offenen Kennungen. Ein Klick auf eine Kennung springt an ihre Zeile; steht der Cursor in einer Zeile, zeigt der obere Bereich die Frage dazu. Die Trennlinie lässt sich verschieben.
 - **Rechts, Tab „Konzept“:** Anliegen, aktueller Entwurf des Analysten und am Ende alle Annahmen mit Status.
 - **Rechts, Tab „PBIs“:** die PBIs mit ihren AK, danach die übrigen Dateien der Ablage. Die rechte Seite ist einklappbar.
+- **Rechts, Tab „Offen“:** alles Offene, getrennt nach „Wartet auf deine Antwort“, „Musst du noch klären“ und „Erledigen die Assistenten“.
 
 Gelb bedeutet überall: noch ohne Antwort.
 
 Die PBIs liest die UI über Git aus `pbis/feature-<Nummer>/`, ohne die Arbeitskopie zu ändern: während der Ausarbeitung aus dem neuesten Branch `<engine>/re-design-<Nummer>-…`, nach `RE-Ausarbeitung-bestaetigt` aus dem Hauptbranch. Der persönliche Token braucht dafür kein weiteres Recht, aber `git fetch` muss im Ordner des Fachprojekts ohne Passwortabfrage funktionieren. Gelingt es nicht, zeigt die UI den letzten bekannten Stand und sagt das. Eine abweichende PBI-Ablage aus `factory.md` kennt sie noch nicht.
+
+## Offene Punkte
+
+Der Tab „Offen“ (Vorgabe RE, 27. Dezember 2026) speichert nichts, er wird bei jedem Laden neu gebildet. Beantwortetes und Erledigtes verschwindet deshalb von selbst:
+
+- Offene Fragen und Annahmen kommen aus dem Dialog.
+- Alles andere kommt aus dem Abschnitt „## Offen“ in der README der PBI-Ablage, den der Requirements Designer fortschreibt. Punkte mit `RE:` musst du klären, Punkte mit `Factory:` erledigt ein Assistent. Ältere Ausarbeitungen kennen diese Zuordnung noch nicht; ihre Punkte stehen unter „Noch nicht zugeordnet“.
+
+Die Zahl am Tab zählt nur, was dich betrifft oder noch nicht zugeordnet ist.
+
+## Kennungen nachschlagen
+
+Kennungen wie `R-07`, `DEP-12` oder `AK-12-01-03` sind gepunktet unterstrichen. Ein Klick zeigt, was dahintersteht und aus welcher Datei es stammt; Kennungen darin lassen sich ebenso öffnen. „Im Zusammenhang zeigen“ springt zur Stelle in den PBIs.
+
+Gesucht wird in den PBIs aller Features, auch in noch nicht angenommenen, und in den Fachmodellen. Gibt es mehrere Fassungen, gilt die, mit der das geöffnete Feature arbeitet. Eine Kennung ohne Unterstreichung ist dort nirgends festgelegt.
+
+## Was eingeklappt ist
+
+Offen sichtbar bleiben der neueste Bericht und alles, worauf noch eine Antwort fehlt. Eingeklappt sind:
+
+- Rückfragen, Hinweise und Prüfvermerke, die sich die Assistenten gegenseitig schreiben, und der Bericht des Junior Engineers,
+- ein Bericht, den ein neuerer nach solchen Beiträgen ersetzt hat,
+- der Teil eines Berichts unter der Zeile „Für die Assistenten“.
+
+Diese Zeile und die kürzeren Berichte setzen im Fachprojekt einen Factory-Stand ab dem 27. Dezember 2026 voraus. Alles andere gilt sofort, auch für bestehende Features.
 
 ## Stellen anmerken
 
@@ -88,7 +114,7 @@ Sind alle Annahmen zu einer Frage bestätigt, geändert oder begründet abgelehn
 
 Alle Antworten gehen als ein Kommentar raus, damit der Assistent nur einmal startet. Leere Kennungen werden weggelassen; vor dem Senden nennt die UI, was noch fehlt. Ein angefangener Text bleibt im Browser erhalten, auch nach einem Neustart. Kam inzwischen ein neuer Beitrag, wird nichts gesendet, sondern erst der neue Beitrag gezeigt.
 
-Mit GitHub Actions beginnt nach dem Senden die nächste Runde. Bei einem lokalen Dispatcher (`watch`) beauftragt der RE die Fortsetzung wie bisher in seiner Session, siehe [Label-Automatisierung](label-automatisierung.md).
+Mit GitHub Actions beginnt nach dem Senden die nächste Runde. Mit dem lokalen Starter (`watch`) beginnt sie, sobald er auf dem Rechner der zugewiesenen Person läuft und frei ist, siehe [Label-Automatisierung](label-automatisierung.md).
 
 ## Labels setzen
 
@@ -103,7 +129,7 @@ Die UI bietet immer nur den nächsten Schritt an, der dem RE zusteht (Entscheidu
 
 Solange Fragen oder Annahmen offen sind, lässt sich der Umfang nicht bestätigen: Eine Freigabe soll nichts stillschweigend mitbestätigen (Entscheidung RE, 23. Dezember 2026). Außerdem nennt die UI vor dem Setzen die Folge und weist auf nicht gesendeten Text und eine noch laufende Antwort hin. Hat sich das Feature seit dem letzten Laden geändert, wird das Label nicht gesetzt und erst der neue Stand gezeigt.
 
-Die Folgen treten mit GitHub Actions sofort ein. Ein lokaler Dispatcher (`watch`) startet Analyst und Requirements Designer; die angenommene Ausarbeitung wird dort in der Session weitergeführt.
+Die Folgen treten mit GitHub Actions sofort ein. Der lokale Starter (`watch`) führt dieselben Schritte aus, sobald er läuft und frei ist.
 
 In `RE-Umfang-zur-Sichtung` ist nichts mehr offen. Ein Kommentar gilt dort als Änderungswunsch und holt das Feature zurück in `RE-Analyse`. Das setzt den Workflow ab dem 23. Dezember 2026 voraus; bei einem älteren weist die UI darauf hin, dass nichts startet.
 
@@ -136,11 +162,13 @@ Es zählt der erste Satz zur jeweiligen Kennung. Nennt ein Beitrag eine Annahme 
 | `scripts/klaerung/dialog.py` | liest Fragen, Annahmen und Status aus den Beiträgen |
 | `scripts/klaerung/access.py` | Token, Lesen und Schreiben über die Connectoren aus `factory_source` |
 | `scripts/klaerung/pbis.py` | liest PBIs und Fachmodelle über Git |
+| `scripts/klaerung/entries.py` | findet, was eine Kennung bedeutet |
 | `scripts/klaerung/chat.py` | übergreifender Chat: Unterlagen, Start der Engine, Gespräch |
 | `scripts/klaerung/phases.py` | erlaubte Labelschritte des RE |
 | `scripts/klaerung/server.py` | lokale HTTP-Schnittstelle |
 | `scripts/klaerung/ui/answer.js` | Regeln des Antwortfelds, reiner Text ohne Browser |
 | `scripts/klaerung/ui/notes.js` | Anmerkungen: Fundstelle, Zitat, Wiederfinden der Stelle |
+| `scripts/klaerung/ui/open.js` | offene Punkte und der Teil „Für die Assistenten“ |
 | `scripts/klaerung/ui/chat.js` | übergreifender Chat: Anzeige, Fundstellen, Vorschläge |
 | `scripts/klaerung/ui/phases.js` | Texte und Hinweise zu den Labelschritten |
 | `scripts/klaerung/ui/text.js`, `app.js`, `style.css` | Darstellung |

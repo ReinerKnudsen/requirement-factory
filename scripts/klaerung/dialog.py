@@ -17,6 +17,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 import re
 
+from factory_dialog import BETWEEN_WORKERS, marker
+
 OPEN, CONFIRMED, REJECTED, CHANGED, ANSWERED = 'offen', 'bestätigt', 'abgelehnt', 'geändert', 'beantwortet'
 ADOPTED = 'mit Freigabe übernommen'
 
@@ -218,6 +220,27 @@ def current_from(contributions, assistants, open_ids):
     return min([first] + [i for i, c in enumerate(contributions) if c.id in open_ids])
 
 
+def find_protocol(contributions, assistants, open_ids):
+    """Ids of the contributions the RE can skip: talk among the assistants, and reports that a later one replaced.
+
+    A report counts as replaced when the assistants worked on among themselves and then reported again,
+    before the RE wrote anything. Whatever still waits for an answer always stays visible.
+    """
+    protocol, reports, since_talk = set(), [], False
+    for contribution in contributions:
+        if not is_assistant(contribution, assistants):
+            reports, since_talk = [], False
+        elif marker(contribution) in BETWEEN_WORKERS:
+            protocol.add(contribution.id)
+            since_talk = True
+        else:
+            if since_talk:
+                protocol.update(reports)
+                reports, since_talk = [], False
+            reports.append(contribution.id)
+    return protocol - open_ids
+
+
 def read_dialog(contributions, phase, draft):
     """Everything the UI shows besides the raw texts."""
     contributions = sorted(contributions, key=lambda c: c.created_at)
@@ -225,9 +248,11 @@ def read_dialog(contributions, phase, draft):
     questions = find_questions(contributions, assistants, phase)
     assumptions = find_assumptions(contributions, assistants, phase, draft)
     open_ids = {q.contribution for q in questions if q.open} | {a.contribution for a in assumptions if a.status == OPEN}
+    protocol = find_protocol(contributions, assistants, open_ids)
     return {
         'contributions': [{'id': c.id, 'author': c.author.name if c.author else '',
-                           'assistant': is_assistant(c, assistants), 'created_at': c.created_at, 'body': c.body}
+                           'assistant': is_assistant(c, assistants), 'created_at': c.created_at, 'body': c.body,
+                           'protocol': c.id in protocol}
                           for c in contributions],
         'current_from': current_from(contributions, assistants, open_ids),
         'questions': [vars(q) for q in questions],

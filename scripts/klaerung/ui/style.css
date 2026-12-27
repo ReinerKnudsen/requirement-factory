@@ -141,6 +141,9 @@ textarea.measure { position: absolute; visibility: hidden; height: 0; flex: none
 .pbi > .text { padding-bottom: 24px; }
 .pbi pre { overflow-x: auto; font-size: 13px; background: var(--settled); border-radius: 6px; padding: 10px 12px; }
 #pbis > .hint { margin-bottom: 12px; }
+.ref { font: inherit; border: 0; background: none; padding: 0; color: inherit; white-space: nowrap; user-select: text; text-decoration: underline dotted; text-underline-offset: 3px; }
+.ref:hover { color: var(--petrol); text-decoration-style: solid; }
+button.id { cursor: pointer; }
 .file { padding: 0; font: inherit; white-space: normal; text-align: left; }
 
 /* Notes on marked passages: petrol, because yellow means "needs an answer" */
@@ -161,6 +164,20 @@ blockquote { margin: 0 0 14px; padding-left: 12px; border-left: 3px solid var(--
 .status.confirmed { background: var(--yes); }
 .status.rejected { background: var(--no); }
 .said { color: var(--soft); font-size: 14px; margin-top: 2px; }
+
+/* What the assistants write for each other */
+.protocol { margin: 0 0 14px; }
+.protocol > summary { color: var(--soft); font-size: 14px; }
+.protocol[open] > summary { margin-bottom: 10px; }
+.contribution .protocol { margin: 10px 0 0; }
+
+/* Open points */
+#open h2:first-child { margin-top: 8px; }
+.points { list-style: none; margin: 0; padding: 0; max-width: 74ch; }
+.points li { padding: 10px 0; border-top: 1px solid var(--line); }
+.points .hint { margin-top: 2px; }
+#open h2 + .hint { margin: -6px 0 10px; }
+#entry-origin { margin-top: 14px; }
 
 /* Label steps */
 dialog { width: min(560px, calc(100vw - 32px)); max-height: 80dvh; overflow-y: auto; border: 0; border-radius: 8px; padding: 26px 30px; background: var(--sheet); color: var(--ink); }

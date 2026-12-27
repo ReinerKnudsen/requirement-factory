@@ -10,7 +10,10 @@ Example:
 """
 from __future__ import annotations
 
+import json
 from pathlib import Path
+import subprocess
+from urllib.parse import urlsplit
 
 ENGINES = ('codex', 'claude')
 
@@ -29,10 +32,64 @@ def checked(engine):
     return engine
 
 
-def command(engine, folder, extra_dirs=()):
+# Where a source answers its API, if that is not the host of its web page.
+API_HOSTS = {'github.com': 'api.github.com', 'linear.app': 'api.linear.app'}
+
+
+def hosts_of(*urls):
+    """The servers a worker needs: those of the source and of the git remote.
+
+    Example: 'https://gitlab.example.org/team/shop' -> ['gitlab.example.org']
+    """
+    hosts = {urlsplit(url).hostname for url in urls} - {None}
+    return sorted(hosts | {API_HOSTS[host] for host in hosts if host in API_HOSTS})
+
+
+def git_folders(folder):
+    """(.git folder shared by all worktrees, the one of this worktree); equal in a plain checkout."""
+    found = subprocess.check_output(['git', '-C', str(folder), 'rev-parse', '--path-format=absolute',
+                                     '--git-common-dir', '--git-dir'], text=True).splitlines()
+    return Path(found[0]).resolve(), Path(found[1]).resolve()
+
+
+def codex_access(folder, hosts):
+    """Codex settings for an unattended worker: what it may write and which servers it may reach.
+
+    Without them Codex keeps the network off and .git read-only, so a worker could neither read
+    its issue nor commit. Allowed are the worktree, git commits and `hosts`; customer data cannot
+    go anywhere else. Nothing leaves the sandbox on request, because nobody is there to decide.
+    """
+    shared, own = git_folders(folder)
+    rules = {str(shared): 'write', str(own): 'write'}
+    # Whoever changes these decides which programs git runs later, outside the sandbox.
+    for path in (shared / 'hooks', shared / 'config', own / 'commondir', own / 'gitdir'):
+        if path.exists():
+            rules[str(path)] = 'read'
+    profile = 'permissions.factory'
+    settings = {
+        'default_permissions': '"factory"',
+        'approval_policy': '"never"',
+        'web_search': '"disabled"',
+        'features.network_proxy': 'true',
+        f'{profile}.extends': '":workspace"',
+        f'{profile}.filesystem': toml_table(rules),
+        f'{profile}.network.enabled': 'true',
+        # A company server often has an internal address; the list of hosts stays the limit.
+        f'{profile}.network.allow_local_binding': 'true',
+        f'{profile}.network.domains': toml_table({host: 'allow' for host in hosts}),
+    }
+    return [part for name, value in settings.items() for part in ('-c', f'{name}={value}')]
+
+
+def toml_table(values):
+    quoted = (f'{json.dumps(k, ensure_ascii=False)}={json.dumps(v, ensure_ascii=False)}' for k, v in values.items())
+    return '{' + ','.join(quoted) + '}'
+
+
+def command(engine, folder, extra_dirs=(), hosts=()):
     """The command line that runs one worker in `folder` and reads its prompt from stdin."""
     if checked(engine) == 'codex':
-        return ['codex', 'exec', '--approve-for-me', '--cd', str(folder), '--json', '-']
+        return ['codex', 'exec', *codex_access(folder, hosts), '--cd', str(folder), '--json', '-']
     # Claude: edits inside the worktree are allowed, shell use only for the bot helper
     # (python3) and git. Every other tool request is refused, nobody is there to approve it.
     args = ['claude', '-p', '--output-format', 'stream-json', '--verbose',

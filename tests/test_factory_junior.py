@@ -112,6 +112,27 @@ class JuniorTests(Project):
         self.bot.comments.append(j.comment('0'*40,'Keine Befunde.'))
         self.assertTrue(due({'README.md':'x'}))
 
+    def test_a_report_nobody_sorted_goes_to_the_analyst_without_a_second_reading(self):
+        self.bot.comments=[j.comment(self.git(self.origin,'rev-parse','main'),'1. Etwas'),'Prüfvermerk']
+        ok,started,seen=self.run_junior('')
+        self.assertEqual((ok,started,seen),(True,[(2,'0','junior-findings')],{}))
+        self.bot.comments.append(d.JUNIOR_REVIEWED+'\n\nErledigt.')
+        self.assertEqual(self.run_junior('')[:2],(True,[]))
+        self.bot.comments=[j.comment(self.git(self.origin,'rev-parse','main'),'Keine Befunde.')]
+        self.assertIsNone(j.unreviewed(self.bot.contributions(2)))
+
+    def test_a_comment_on_an_accepted_feature_catches_up_on_the_report(self):
+        started=[]
+        self.git(self.origin,'branch','claude/re-design-2-1')
+        self.bot.comments=[j.comment(self.git(self.origin,'rev-parse','main'),'1. Etwas')]
+        def missed(check=False):
+            with patch.object(d,'candidates',return_value=[(2,5)]):
+                return d.accept_missed(self.bot,2,self.root,'claude',lambda *a:started.append(a) or True,check)
+        self.assertTrue(missed(check=True)['would_start']);self.assertEqual(started,[])
+        self.assertTrue(missed()['ok']);self.assertEqual(started,[(2,'0','junior-findings')])
+        self.bot.comments.append(d.JUNIOR_REVIEWED+'\n\nErledigt.')
+        self.assertFalse(missed()['started'])
+
     def test_reads_the_answer_of_both_engines(self):
         codex=json.dumps({'type':'item.completed','item':{'type':'agent_message','text':'1. Etwas'}})
         self.assertEqual(j.report_text('Hinweis\n'+codex+'\n{"type":"turn.completed"}'),'1. Etwas')

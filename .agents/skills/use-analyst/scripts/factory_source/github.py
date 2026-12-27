@@ -132,7 +132,8 @@ class GitHubConnector(Connector):
         return {'iid': issue['number'], 'title': issue.get('title'), 'description': issue.get('body') or '',
                 'state': 'opened' if issue.get('state') == 'open' else 'closed', 'web_url': issue.get('html_url'),
                 'labels': [label['name'] for label in issue.get('labels') or [] if isinstance(label, dict)],
-                'updated_at': issue.get('updated_at')}
+                'assignees': [{'username': person.get('login')} for person in issue.get('assignees') or []],
+                'user_notes_count': issue.get('comments'), 'updated_at': issue.get('updated_at')}
 
     def show(self, iid):
         return self._normalize(self._raw_issue(iid))
@@ -178,6 +179,12 @@ class GitHubConnector(Connector):
                 for c in self.pages(self.issue_path(iid) + '/comments')]
 
     # --- writing ----------------------------------------------------------
+    def create_issue(self, title, body):
+        """A new issue without labels, assigned to the person this access belongs to."""
+        guard_text(title + body, self.token)
+        return self._normalize(self.call('POST', self.prefix + 'issues',
+                                         {'title': title, 'body': body, 'assignees': [self.user['login']]}))
+
     def write(self, iid, kind, body, expected=None):
         guard_text(body, self.token)
         current = self.show(iid)

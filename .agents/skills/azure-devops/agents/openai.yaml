@@ -1,0 +1,4 @@
+interface:
+  display_name: "Azure DevOps"
+  short_description: "Feature aus Azure DevOps übernehmen, fertige PBIs kopierfertig ausgeben"
+  default_prompt: "Nutze $azure-devops und hole das Feature mit der Nummer, die ich nenne."
