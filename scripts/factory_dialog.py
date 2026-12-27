@@ -31,6 +31,11 @@ JUNIOR_REVIEWED='Auswertung des Junior-Berichts'
 # A line of a worker that names other features its work touches: "Betrifft auch: #2, #5".
 REACH_LABEL='Betrifft auch:'
 
+# Comments the RE does not have to read. If one of them needs the RE after all, it asks an F question.
+BETWEEN_WORKERS=(CONSULT_QUESTION,CONSULT_ANSWER,HINT_ANALYST,HINT_DESIGNER,CHECK_NOTE,JUNIOR_REPORT)
+# Below this line a comment to the RE goes on for the other workers only; the clarification UI folds it away.
+WORKER_PART='Für die Assistenten'
+
 # Rounds between bots without a person in between; afterwards the RE has to decide.
 MAX_ROUNDS=3
 

@@ -1,6 +1,7 @@
 // Shows source text as DOM nodes. Never uses innerHTML: the text comes from other people.
 
-const INLINE = /\[([^\]\n]+)\]\(([^\s)]+)\)|(https?:\/\/[^\s<>)"]+[^\s<>)".,;:])|\*\*(.+?)\*\*|`([^`\n]+)`|\bAN[- ]?(\d{1,4}(?:-\d{1,3})?)\b|\b(F\d+\.\d+)\b/g;
+const INLINE = /\[([^\]\n]+)\]\(([^\s)]+)\)|(https?:\/\/[^\s<>)"]+[^\s<>)".,;:])|\*\*(.+?)\*\*|`([^`\n]+)`|\bAN[- ]?(\d{1,4}(?:-\d{1,3})?)\b|\b(F\d+\.\d+)\b|\b([A-Z]{1,3}-\d+(?:-\d+)*)\b/g;
+const CRITERION = /\((AK-\d[\d-]*)\)\s*$/;
 const DEFINITION = /^[ \t>*_-]*(?:[a-z]\) )?\**AN[- ]?(\d{1,4}(?:-\d{1,3})?)\b\**[ \t]*(?:\([^)\n]*\))?\**[ \t]*:/;
 const DRAFT_HEADING = /^[A-ZÄÖÜ][A-ZÄÖÜ ,/-]{2,}(\s*\(.*\))?$/;
 
@@ -20,17 +21,28 @@ function link(label, href) {
   return el('a', { href, target: '_blank', rel: 'noopener noreferrer', textContent: label });
 }
 
-/** `idNode(id, text)` creates the node for AN and F ids, `fileNode(label, path)` for links to other files. */
-function inline(text, make) {
+/** "AK-3-01-02" of a criterion written as list item "Text. (AK-3-01-02)", otherwise null. */
+export const criterionId = text => text.match(CRITERION)?.[1] ?? null;
+
+/**
+ * `idNode(id, text)` creates the node for AN and F ids, `fileNode(label, path)` for links to other files,
+ * `refNode(id, defined)` for all other ids such as R-07; `defined` is true where the id is introduced, not just mentioned.
+ */
+function inline(text, make, defined = null) {
   const nodes = [];
   let position = 0;
   for (const match of text.matchAll(INLINE)) {
     nodes.push(text.slice(position, match.index));
-    const [all, label, href, url, bold, code, assumption, question] = match;
-    if (href) nodes.push(/^https?:\/\//.test(href) ? link(label, href) : make.fileNode(label, href));
+    const [all, label, href, url, bold, code, assumption, question, reference] = match;
+    if (href && /^https?:\/\//.test(href)) nodes.push(link(label, href));
+    else if (href) {
+      const node = make.fileNode(label, href);
+      nodes.push(...(node === label ? inline(label, make) : [node]));  // no such file here, but its id may be known
+    }
     else if (url) nodes.push(link(url, url));
-    else if (bold) nodes.push(el('strong', {}, ...inline(bold, make)));
+    else if (bold) nodes.push(el('strong', {}, ...inline(bold, make, defined)));
     else if (code) nodes.push(el('code', { textContent: code }));
+    else if (reference) nodes.push(make.refNode(reference, reference === defined));
     else nodes.push(make.idNode(assumption ? assumptionId(assumption) : question, all));
     position = match.index + all.length;
   }
@@ -40,7 +52,7 @@ function inline(text, make) {
 function table(lines, make) {
   const cells = line => line.trim().replace(/^\||\|$/g, '').split('|').map(cell => cell.trim());
   const [head, , ...rows] = lines;
-  const row = (line, tag) => el('tr', {}, ...cells(line).map(cell => el(tag, {}, ...inline(cell, make))));
+  const row = (line, tag) => el('tr', {}, ...cells(line).map((cell, column) => el(tag, {}, ...inline(cell, make, column ? null : cell.replaceAll('*', '')))));
   return el('div', { className: 'table' }, el('table', {},
     el('thead', {}, row(head, 'th')), el('tbody', {}, ...rows.map(line => row(line, 'td')))));
 }
@@ -49,8 +61,8 @@ function table(lines, make) {
  * `block(language, text)` may return a node for a fenced block.
  * `after(id)` may return a node to place below the line that defines an assumption.
  */
-export function richText(text, { idNode, fileNode = label => label, after = () => null, block = () => null, draft = false }) {
-  const make = { idNode, fileNode };
+export function richText(text, { idNode, fileNode = label => label, refNode = id => id, after = () => null, block = () => null, draft = false }) {
+  const make = { idNode, fileNode, refNode };
   const result = document.createDocumentFragment();
   const lines = text.replace(/<!--[\s\S]*?-->/g, '').trim().split('\n');
   for (let index = 0; index < lines.length; index++) {
@@ -80,7 +92,7 @@ export function richText(text, { idNode, fileNode = label => label, after = () =
     else if (item) {
       const node = el('div', { className: item[1] ? 'item nested' : 'item' },
         el('span', { className: 'bullet', textContent: /\d/.test(item[2]) ? item[2] : '•' }),
-        el('div', {}, ...inline(item[3], make)));
+        el('div', {}, ...inline(item[3], make, criterionId(item[3]))));
       result.append(node);
     } else result.append(el('div', {}, ...inline(line, make)));
     const defined = line.match(DEFINITION);

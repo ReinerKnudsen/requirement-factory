@@ -16,9 +16,9 @@ UI = Path(__file__).with_name('ui')
 FILES = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascript'),
          '/phases.js': ('phases.js', 'text/javascript'), '/text.js': ('text.js', 'text/javascript'),
          '/answer.js': ('answer.js', 'text/javascript'), '/notes.js': ('notes.js', 'text/javascript'),
-         '/chat.js': ('chat.js', 'text/javascript'),
+         '/chat.js': ('chat.js', 'text/javascript'), '/open.js': ('open.js', 'text/javascript'),
          '/style.css': ('style.css', 'text/css')}
-FEATURE = re.compile(r'/api/features/([1-9]\d{0,8})(/answer|/phase|/pbis)?')
+FEATURE = re.compile(r'/api/features/([1-9]\d{0,8})(/answer|/phase|/pbis|/entries)?')
 MAX_BODY = 200_000
 
 
@@ -45,6 +45,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(200, self.workspace.feature(int(match[1])))
         if match and match[2] == '/pbis':
             return self._json(200, self.workspace.pbis(int(match[1])))
+        if match and match[2] == '/entries':
+            return self._json(200, self.workspace.entries(int(match[1])))
         return self._json(404, {'error': 'Nicht gefunden.'})
 
     def _post(self, path):

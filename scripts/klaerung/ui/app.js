@@ -1,6 +1,7 @@
 import { DECISIONS, compose, endOf, idAt, openIds, parse, prepare, progress, setValue } from './answer.js';
 import { createChat } from './chat.js';
 import { composeNotes, highlight, noteFromSelection, rangeOf } from './notes.js';
+import { openPoints, splitReport } from './open.js';
 import { FINISHED, PHASES, STEPS, TAKES_NOTES, doubts, isBlocked } from './phases.js';
 import { el, richText } from './text.js';
 
@@ -10,6 +11,7 @@ const REFRESH_MS = 30_000;
 let overview = null;
 let feature = null;          // the feature of the selected tab, as /api/features/<nr> returns it
 let pbis = null;             // its PBIs, as /api/features/<nr>/pbis returns them; null while loading
+let entries = {};            // what its ids stand for, as /api/features/<nr>/entries returns it
 let pbisLoaded = null;       // resolves when `pbis` is there
 let notes = [];              // notes on marked passages that are not sent yet
 let chatOpen = false;        // the left side shows the overarching chat instead of the dialog
@@ -215,7 +217,37 @@ function idNode(id, text) {
   const title = known ? `${known.id}, ${known.status}: ${known.text}` : '';
   return isOpen
     ? el('button', { type: 'button', className, title, textContent: text, onclick: () => writeAt(id) })
-    : el('span', { className, title, textContent: text });
+    : entries[id]
+      ? el('button', { type: 'button', className, title: title || 'Nachschlagen', textContent: text, onclick: () => lookUp(id) })
+      : el('span', { className, title, textContent: text });
+}
+
+/** An id such as R-07 or DEP-12: a click shows what it stands for. `inFile` is the file that shows the text. */
+const refNodeIn = inFile => (id, defined) => (!entries[id] || defined && entries[id].file === inFile ? id
+  : el('button', { type: 'button', className: 'ref', title: 'Nachschlagen', textContent: id, onclick: () => lookUp(id) }));
+const refNode = refNodeIn(null);
+
+let lookedUp = [];  // ids shown in the open dialog, for the way back
+
+function lookUp(id) {
+  if (!$('entry-dialog').open) lookedUp = [];
+  lookedUp.push(id);
+  showEntry();
+}
+
+function showEntry() {
+  const id = lookedUp.at(-1);
+  const { text, file, ref } = entries[id];
+  $('entry-title').textContent = id;
+  $('entry-text').replaceChildren(richText(text, { idNode, refNode }));
+  $('entry-origin').textContent = ref ? `Aus ${file}, #${ref} ${issueOf(ref)?.title ?? ''}` : `Aus ${file}, gilt für alle Features`;
+  $('entry-back').hidden = lookedUp.length < 2;
+  $('entry-show').hidden = !ref || !issueOf(ref);
+  $('entry-show').onclick = () => {
+    $('entry-dialog').close();
+    showSource({ ref, file, id }).catch(showError);
+  };
+  if (!$('entry-dialog').open) $('entry-dialog').showModal();
 }
 
 function decisions(id) {
@@ -237,7 +269,12 @@ function contribution(c) {
     placed.add(id);
     return decisions(id);
   };
-  const body = el('div', { className: 'text' }, richText(c.body, { idNode, after }));
+  const [report, forAssistants] = c.assistant ? splitReport(c.body) : [c.body, ''];
+  const body = el('div', { className: 'text' }, richText(report, { idNode, refNode, after }));
+  if (forAssistants) {
+    body.append(el('details', { className: 'protocol' }, el('summary', { textContent: 'Für die Assistenten' }),
+      richText(forAssistants, { idNode, refNode })));
+  }
   const rest = feature.assumptions.filter(a => a.contribution === c.id && a.status === 'offen' && !placed.has(a.id));
   const when = new Date(c.created_at).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const card = el('article', { className: c.assistant ? 'contribution' : 'contribution person' },
@@ -248,15 +285,37 @@ function contribution(c) {
   return card;
 }
 
+/** Contributions the RE can skip stand folded in their place. */
+function withFoldedProtocol(contributions) {
+  const nodes = [];
+  let folded = [];
+  const fold = () => {
+    if (!folded.length) return;
+    const count = folded.length === 1 ? 'Ein Beitrag' : `${folded.length} Beiträge`;
+    nodes.push(el('details', { className: 'protocol' },
+      el('summary', { textContent: `${count} aus der Arbeit der Assistenten` }), ...folded.map(contribution)));
+    folded = [];
+  };
+  for (const c of contributions) {
+    if (c.protocol) folded.push(c);
+    else {
+      fold();
+      nodes.push(contribution(c));
+    }
+  }
+  fold();
+  return nodes;
+}
+
 function renderContributions() {
   const earlier = feature.contributions.slice(0, feature.current_from);
   const current = feature.contributions.slice(feature.current_from);
-  const nodes = current.map(contribution);
+  const nodes = withFoldedProtocol(current);
   if (earlier.length) {
     const details = el('details', { className: 'earlier' },
       el('summary', { textContent: earlier.length === 1 ? 'Einen früheren Beitrag zeigen' : `${earlier.length} frühere Beiträge zeigen` }));
     details.addEventListener('toggle', () => {
-      if (details.open && details.children.length === 1) details.append(...earlier.map(contribution));
+      if (details.open && details.children.length === 1) details.append(...withFoldedProtocol(earlier));
     });
     nodes.unshift(details);
   }
@@ -408,10 +467,10 @@ function renderDraft() {
   const nodes = [];
   if (feature.request) {
     nodes.push(asDocument('Anliegen', el('details', { className: 'request', open: !feature.draft }, el('summary', { textContent: 'Anliegen' }),
-      el('div', { className: 'text' }, richText(feature.request, { idNode })))));
+      el('div', { className: 'text' }, richText(feature.request, { idNode, refNode })))));
   }
   const concept = [feature.draft
-    ? el('div', { className: 'text' }, richText(feature.draft, { idNode, draft: true }))
+    ? el('div', { className: 'text' }, richText(feature.draft, { idNode, refNode, draft: true }))
     : el('p', { className: 'waiting', textContent: 'Noch kein Entwurf. Der Analyst legt ihn mit der ersten Fragerunde an.' })];
   if (feature.assumptions.length) {
     concept.push(el('h2', { textContent: 'Annahmen' }), el('ul', { className: 'assumptions' }, ...feature.assumptions.map(a =>
@@ -430,15 +489,24 @@ function asDocument(name, node) {
 
 async function loadPbis() {
   const { ref } = feature;
-  let loaded;
-  try {
-    loaded = await api(`features/${ref}/pbis`);
-  } catch (error) {
-    loaded = { files: [], error: error.message };
-  }
-  if (ref !== feature.ref || pbis && JSON.stringify(loaded) === JSON.stringify(pbis)) return;
+  const [loaded, found] = await Promise.all([
+    api(`features/${ref}/pbis`).catch(error => ({ files: [], error: error.message })),
+    api(`features/${ref}/entries`).catch(() => entries),
+  ]);
+  if (ref !== feature.ref) return;
+  const newEntries = JSON.stringify(found) !== JSON.stringify(entries);
+  if (!newEntries && pbis && JSON.stringify(loaded) === JSON.stringify(pbis)) return;
   pbis = loaded;
+  entries = found;
+  if (newEntries) {  // the texts on screen now know more ids
+    const scroll = [$('contributions').scrollTop, $('draft').scrollTop];
+    renderContributions();
+    renderDraft();
+    renderProgress();
+    [$('contributions').scrollTop, $('draft').scrollTop] = scroll;
+  }
   renderPbis();
+  renderOpen();
   renderNotes();
 }
 
@@ -463,11 +531,33 @@ function renderPbis() {
     ...files.map((file, index) => {
       const name = file.title.match(/^PBI-\d[\d-]*/)?.[0] ?? file.title;
       const node = asDocument(name, el('details', { className: isPbi(file) ? 'pbi' : 'pbi extra', open: wasOpen.get(file.name) ?? index === 0 },
-        el('summary', { textContent: file.title }), el('div', { className: 'text' }, richText(file.text, { idNode, fileNode }))));
+        el('summary', { textContent: file.title }), el('div', { className: 'text' }, richText(file.text, { idNode, fileNode, refNode: refNodeIn(file.name) }))));
       node.dataset.file = file.name;
       return node;
     }));
   $('pbis').scrollTop = scroll;
+}
+
+/** Everything still open, by who has to act. It is read anew every time, so settled points disappear by themselves. */
+function renderOpen() {
+  const readme = pbis?.files.find(file => file.name === 'README.md')?.text;
+  const points = openPoints(readme);
+  const asked = openIds(feature).map(id => {
+    const text = feature.questions.find(q => q.id === id)?.title ?? assumption(id)?.text ?? '';
+    return el('li', {}, idNode(id, id), ' ', ...richText(text, { idNode, refNode }).childNodes);
+  });
+  const written = list => list.map(text => el('li', { className: 'text' }, richText(text, { idNode, refNode })));
+  const group = (title, hint, items) => (items.length
+    ? [el('h2', { textContent: title }), el('p', { className: 'hint', textContent: hint }), el('ul', { className: 'points' }, ...items)] : []);
+  const nodes = [
+    ...group('Wartet auf deine Antwort', 'Ein Klick auf die Kennung springt ins Antwortfeld.', asked),
+    ...group('Musst du noch klären', 'Das blockiert den nächsten Schritt nicht.', written(points.re)),
+    ...group('Erledigen die Assistenten', 'Hier musst du nichts tun.', written(points.factory)),
+    ...group('Noch nicht zugeordnet', 'Der Requirements Designer hat nicht angegeben, wer sich darum kümmert.', written(points.other)),
+  ];
+  const count = asked.length + points.re.length + points.other.length;
+  $('show-open').textContent = count ? `Offen (${count})` : 'Offen';
+  $('open').replaceChildren(...(nodes.length ? nodes : [el('p', { className: 'waiting', textContent: 'Nichts offen.' })]));
 }
 
 function showFile(name) {
@@ -477,7 +567,7 @@ function showFile(name) {
 }
 
 function showDocument(name) {
-  for (const id of ['draft', 'pbis']) {
+  for (const id of ['draft', 'pbis', 'open']) {
     $(id).hidden = id !== name;
     $(`show-${id}`).setAttribute('aria-selected', id === name);
   }
@@ -555,7 +645,7 @@ function offerNote() {
 
 function showDraft(visible) {
   $('workspace').classList.toggle('draft-hidden', !visible);
-  $('toggle-draft').textContent = visible ? 'Ausblenden' : 'Konzept und PBIs einblenden';
+  $('toggle-draft').textContent = visible ? 'Ausblenden' : 'Konzept, PBIs und Offenes einblenden';
   $('toggle-draft').setAttribute('aria-expanded', visible);
   localStorage.setItem('draft visible', visible);
 }
@@ -623,12 +713,14 @@ function renderFeature(switched) {
   const scroll = [$('contributions').scrollTop, $('draft').scrollTop];
   if (switched) {
     pbis = null;
+    entries = {};
     notes = JSON.parse(store.read(notesKey(feature.ref)) || '[]');
     $('pbis').replaceChildren();
     renderPbis();
   }
   renderContributions();
   renderDraft();
+  renderOpen();
   renderNotes();
   [$('contributions').scrollTop, $('draft').scrollTop] = switched ? [0, 0] : scroll;
 
@@ -692,6 +784,12 @@ $('start-cancel').addEventListener('click', () => $('start-dialog').close());
 $('toggle-draft').addEventListener('click', () => showDraft($('workspace').classList.contains('draft-hidden')));
 $('show-draft').addEventListener('click', () => showDocument('draft'));
 $('show-pbis').addEventListener('click', () => showDocument('pbis'));
+$('show-open').addEventListener('click', () => showDocument('open'));
+$('entry-close').addEventListener('click', () => $('entry-dialog').close());
+$('entry-back').addEventListener('click', () => {
+  lookedUp.pop();
+  showEntry();
+});
 $('note-cancel').addEventListener('click', () => $('note-dialog').close());
 // Keep the selection while the button is pressed.
 $('add-note').addEventListener('pointerdown', event => event.preventDefault());
@@ -718,6 +816,6 @@ document.addEventListener('visibilitychange', () => document.hidden || refresh()
 setInterval(() => document.hidden || sending || refresh(), REFRESH_MS);
 
 showDraft(localStorage.getItem('draft visible') !== 'false');
-showDocument(localStorage.getItem('document') === 'pbis' ? 'pbis' : 'draft');
+showDocument(['pbis', 'open'].includes(localStorage.getItem('document')) ? localStorage.getItem('document') : 'draft');
 setUpDivider();
 refresh();

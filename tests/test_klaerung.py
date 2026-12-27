@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,8 @@ from factory_source.common import PHASES, AccessError, TokenRejected  # noqa: E4
 from factory_source.model import Actor  # noqa: E402
 from klaerung import dialog  # noqa: E402
 from klaerung.access import Workspace, split_body  # noqa: E402
+from factory_dialog import CHECK_NOTE, HINT_DESIGNER  # noqa: E402
+from klaerung.entries import entries_of  # noqa: E402
 from klaerung.chat import Answer, Chat, snapshot_files  # noqa: E402
 from klaerung.phases import checked_step  # noqa: E402
 from klaerung.server import create_server  # noqa: E402
@@ -76,6 +79,15 @@ class DialogTests(unittest.TestCase):
                                     (BOT, 'F2.1: Auch Gäste?'))
         self.assertEqual(questions, {'F1.1': True, 'F1.2': False, 'F2.1': True})
         self.assertEqual(result['current_from'], 0)
+
+    def test_talk_among_the_assistants_and_replaced_reports_can_be_skipped(self):
+        def protocol(*entries):
+            return [c['id'] for c in read('RE-Design', self.ASKED, (RE, 'F1.1: ja'), *entries)[0]['contributions'] if c['protocol']]
+        hint, note = (BOT, f'{HINT_DESIGNER}\nI1.1: AK angleichen.'), (BOT, f'**{CHECK_NOTE}**\nKein Befund.')
+        self.assertEqual(protocol((BOT, 'Fertig.'), hint, note, (BOT, 'Überarbeitet.')), ['3', '4', '5'])
+        self.assertEqual(protocol((BOT, 'Fertig.'), (BOT, 'Nachtrag.'), note), ['5'])
+        self.assertEqual(protocol((BOT, 'Fertig.\nAN-12-01: Frist je Kunde.'), hint, (BOT, 'Überarbeitet.')), ['4'])
+        self.assertEqual(protocol((BOT, 'Fertig.'), (RE, 'Bitte kürzer.'), hint, (BOT, 'Kürzer.')), ['5'])
 
     def test_deciding_all_assumptions_answers_the_question(self):
         self.assertEqual(read('RE-Analyse', self.ASKED, (RE, 'AN-01: bestätigt'))[1], {'F1.1': True})
@@ -296,6 +308,30 @@ class PbiTests(PbiCase):
         again = self.read()
         self.assertEqual((len(again['files']), again['outdated']), (1, True))
 
+    def test_every_form_that_defines_an_id(self):
+        text = ('# PBI-12-01 Retoure annehmen\n\n- Stand: heute\n\n## Ergebnis und Nutzen\nDas Lager nimmt sie an (R-07).\n\n'
+                '## Akzeptanzkriterien\n* Sie hat eine Kennung. (AK-12-01-01)\n    * Sie ist eindeutig.\n* Sie hat eine Frist. (AK-12-01-02)\n\n'
+                '| ID | Regel | Stand |\n| --- | --- | --- |\n| **R-07** | Zeichen `\\|` erlaubt | |\n| zu R-08 | nur erwähnt | |\n')
+        self.assertEqual(entries_of(text), {
+            'PBI-12-01': '**Retoure annehmen**\n\nDas Lager nimmt sie an (R-07).',
+            'AK-12-01-01': 'Sie hat eine Kennung.\n    * Sie ist eindeutig.', 'AK-12-01-02': 'Sie hat eine Frist.',
+            'R-07': '**Regel:** Zeichen `|` erlaubt'})
+
+    def test_ids_are_found_in_models_and_other_features(self):
+        table = '| ID | Inhalt |\n| --- | --- |\n'
+        self.commit('domain-model.md', table + '| R-07 | 14 Tage |')
+        self.commit(f'{self.FOLDER}/abhaengigkeiten.md', table + '| DEP-01 | alt |')
+        self.git('checkout', '-qb', 'claude/re-design-12-1')
+        self.commit(f'{self.FOLDER}/abhaengigkeiten.md', table + '| DEP-01 | neu |')
+        self.git('checkout', '-qb', 'claude/re-design-7-1', 'main')
+        self.commit('pbis/feature-7/abhaengigkeiten.md', table + '| DEP-02 | aus #7 |')
+        self.read()
+        found = self.workspace.entries(12)
+        self.assertEqual({name: (e['text'], e['ref']) for name, e in found.items()},
+                         {'R-07': ('**Inhalt:** 14 Tage', None), 'DEP-01': ('**Inhalt:** neu', 12), 'DEP-02': ('**Inhalt:** aus #7', 7)})
+        self.read('RE-Ausarbeitung-bestaetigt')
+        self.assertEqual(self.workspace.entries(12)['DEP-01']['text'], '**Inhalt:** alt')
+
 
 # Stands in for Claude Code: answers with its arguments and what it finds in the folder.
 FAKE_ENGINE = """
@@ -477,7 +513,7 @@ class ServerTests(ProjectCase):
                 return error.code, error.read().decode()
 
     def test_page_and_every_file_it_needs(self):
-        for path in ('/', '/app.js', '/answer.js', '/text.js', '/notes.js', '/chat.js', '/phases.js', '/style.css'):
+        for path in ('/', '/app.js', '/answer.js', '/text.js', '/notes.js', '/chat.js', '/phases.js', '/open.js', '/style.css'):
             self.assertEqual(self.request(path)[0], 200, path)
         self.assertEqual(self.request('/../server.py')[0], 404)
 
@@ -509,13 +545,12 @@ class ServerTests(ProjectCase):
 class AnswerTextTests(unittest.TestCase):
     def test_answer_and_notes(self):
         # Without a package.json older Node versions read .js as CommonJS; a copy as .mjs works everywhere.
-        for name in ('answer', 'notes', 'chat'):
+        module = lambda text: re.sub(r"'[./a-z]*/(\w+)\.js'", r"'./\1.mjs'", text)
+        for name in ('answer', 'notes', 'chat', 'open'):
             with self.subTest(name), tempfile.TemporaryDirectory() as folder:
-                source = (ROOT / f'tests/klaerung_{name}.test.mjs').read_text()
-                Path(folder, 'text.mjs').write_text((ROOT / 'scripts/klaerung/ui/text.js').read_text())
-                Path(folder, f'{name}.mjs').write_text(
-                    (ROOT / f'scripts/klaerung/ui/{name}.js').read_text().replace('./text.js', './text.mjs'))
-                Path(folder, f'{name}.test.mjs').write_text(source.replace(f'../scripts/klaerung/ui/{name}.js', f'./{name}.mjs'))
+                for script in (ROOT / 'scripts/klaerung/ui').glob('*.js'):
+                    Path(folder, f'{script.stem}.mjs').write_text(module(script.read_text()))
+                Path(folder, f'{name}.test.mjs').write_text(module((ROOT / f'tests/klaerung_{name}.test.mjs').read_text()))
                 result = subprocess.run(['node', '--test', str(Path(folder, f'{name}.test.mjs'))], capture_output=True, text=True)
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 

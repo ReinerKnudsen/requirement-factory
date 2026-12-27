@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { composeNotes, criterionId, findPassage } from '../scripts/klaerung/ui/notes.js';
+import { composeNotes, findPassage } from '../scripts/klaerung/ui/notes.js';
+import { criterionId } from '../scripts/klaerung/ui/text.js';
 
 test('a note names place and quotation before the comment', () => {
   const note = { place: 'PBI-3-01, AK-3-01-02 Frist', quote: 'F1.1: 14 Tage', comment: ' Ab wann?\n' };
