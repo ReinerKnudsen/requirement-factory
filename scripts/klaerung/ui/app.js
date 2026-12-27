@@ -3,7 +3,7 @@ import { createChat } from './chat.js';
 import { composeNotes, highlight, noteFromSelection, rangeOf } from './notes.js';
 import { openPoints, splitReport } from './open.js';
 import { FINISHED, PHASES, STEPS, TAKES_NOTES, doubts, isBlocked } from './phases.js';
-import { el, richText } from './text.js';
+import { collapsible, el, richText } from './text.js';
 
 const $ = id => document.getElementById(id);
 const REFRESH_MS = 30_000;
@@ -136,9 +136,14 @@ async function showSource({ ref, file, id, dialog }, note = null) {
   showDocument(file ? 'pbis' : 'draft');
   if (file && pbis?.files.some(f => f.name === file)) showFile(file);
   const root = file ? [...$('pbis').querySelectorAll('details')].find(node => node.dataset.file === file) : $('draft');
-  const entry = id && root && [...root.querySelectorAll('strong, .item, td:first-child, .assumption-head, .text > div')]
-    .filter(node => new RegExp(`${id}(?![\\d-]*\\d)`).test(node.textContent)).at(0);
-  entry?.scrollIntoView({ block: 'center' });
+  if (!id || !root) return;
+  const mentions = [...root.querySelectorAll('strong, .item, td:first-child, .assumption-head, .text > div, .section > div')]
+    .filter(node => new RegExp(`${id}(?![\\d-]*\\d)`).test(node.textContent));
+  const isEntry = ({ textContent }) => textContent.startsWith(id) || textContent.trimEnd().endsWith(`(${id})`);
+  const entry = mentions.find(isEntry) ?? mentions[0];
+  if (!entry) return;
+  reveal(entry);
+  entry.scrollIntoView({ block: 'center' });
 }
 
 function openChat() {
@@ -510,6 +515,8 @@ async function loadPbis() {
   renderNotes();
 }
 
+const OPEN_SECTIONS = ['Ergebnis und Nutzen', 'Akzeptanzkriterien'];  // all others open on demand
+
 function renderPbis() {
   const files = pbis?.files ?? [];
   const isPbi = file => file.name.startsWith('PBI-');
@@ -521,7 +528,9 @@ function renderPbis() {
       : 'Noch keine PBIs. Der Requirements Designer schreibt sie, wenn du den Umfang bestätigt hast.');
     return $('pbis').replaceChildren(el('p', { className: 'waiting', textContent: text }));
   }
-  const wasOpen = new Map([...$('pbis').querySelectorAll('details')].map(node => [node.dataset.file, node.open]));
+  const keyOf = (file, section = '') => `${file}#${section}`;
+  const wasOpen = new Map([...$('pbis').querySelectorAll('details')].map(node =>
+    [keyOf(node.closest('[data-file]').dataset.file, node.dataset.section), node.open]));
   const when = new Date(pbis.date).toLocaleString('de-DE', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' });
   const fileNode = (label, path) => files.some(file => file.name === path)
     ? el('button', { type: 'button', className: 'quiet file', textContent: label, onclick: () => showFile(path) }) : label;
@@ -529,9 +538,12 @@ function renderPbis() {
   $('pbis').replaceChildren(
     el('p', { className: 'hint', textContent: `${pbis.accepted ? 'Angenommene Fassung' : 'Entwurf des Requirements Designers'} vom ${when}.${pbis.outdated ? ' Ein neuerer Stand lässt sich gerade nicht aus Git holen.' : ''}` }),
     ...files.map((file, index) => {
+      const text = richText(file.text, { idNode, fileNode, refNode: refNodeIn(file.name) });
+      const body = !isPbi(file) ? text : collapsible(text, {
+        intro: 'Stand', isOpen: section => wasOpen.get(keyOf(file.name, section)) ?? OPEN_SECTIONS.includes(section) });
       const name = file.title.match(/^PBI-\d[\d-]*/)?.[0] ?? file.title;
-      const node = asDocument(name, el('details', { className: isPbi(file) ? 'pbi' : 'pbi extra', open: wasOpen.get(file.name) ?? index === 0 },
-        el('summary', { textContent: file.title }), el('div', { className: 'text' }, richText(file.text, { idNode, fileNode, refNode: refNodeIn(file.name) }))));
+      const node = asDocument(name, el('details', { className: isPbi(file) ? 'pbi' : 'pbi extra', open: wasOpen.get(keyOf(file.name)) ?? index === 0 },
+        el('summary', { textContent: file.title }), el('div', { className: 'text' }, body)));
       node.dataset.file = file.name;
       return node;
     }));
@@ -558,6 +570,11 @@ function renderOpen() {
   const count = asked.length + points.re.length + points.other.length;
   $('show-open').textContent = count ? `Offen (${count})` : 'Offen';
   $('open').replaceChildren(...(nodes.length ? nodes : [el('p', { className: 'waiting', textContent: 'Nichts offen.' })]));
+}
+
+/** Open every collapsed part around `node`, so that it can be seen. */
+function reveal(node) {
+  for (let part = node.closest('details'); part; part = part.parentElement.closest('details')) part.open = true;
 }
 
 function showFile(name) {
@@ -621,8 +638,7 @@ function showPassage(note) {
   const start = range.startContainer.parentElement;
   showDraft(true);
   showDocument(start.closest('#pbis') ? 'pbis' : 'draft');
-  const details = start.closest('details');
-  if (details) details.open = true;
+  reveal(start);
   start.scrollIntoView({ block: 'center' });
 }
 
