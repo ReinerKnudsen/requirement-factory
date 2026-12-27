@@ -162,6 +162,9 @@ class Workspace:
     def pbis(self, ref):
         return self.pbi_reader.read(ref, self.connected().feature(ref).phase)
 
+    def entries(self, ref):
+        return self.pbi_reader.entries(ref, self.connected().feature(ref).phase)
+
     # --- writing ----------------------------------------------------------
     def answer(self, ref, text, last_seen):
         """Post one comment as the RE, unless something new arrived that the RE has not seen yet."""

@@ -37,6 +37,15 @@ Wenn du das Konzept auf der vereinbarten Ebene für schlüssig hältst, lege dem
 - **Zuschnitt entlang des Tätigkeitspfads.** Schneide PBIs entlang dessen, was die handelnde Rolle nacheinander tut, sodass ihre Reihenfolge die Gesamtfunktion des Features erzählt. Eine Prüfregel ist ein AK in dem Schritt, in dem sie greift; ein eigenes PBI wird sie nur, wenn fachlich ein abgeschlossener Vorgang dahintersteht. Die Übersicht der Ablage ordnet die PBIs in Pfadreihenfolge.
 - **Rückmeldung des RE und Annahme.** Deine Ausarbeitung liegt in einem PR beziehungsweise MR; in der Label-Automatisierung legt ihn der Dispatcher an, du pushst nur deinen Branch. Kommentiert der RE im Issue, überarbeitest du PBIs und AK danach; verlangt er neue fachliche Regeln, setzt du sie als Entscheidung des RE um und merkst sie dem Analysten als Konzeptfolge vor. Setzt der RE `RE-Ausarbeitung-bestaetigt` (oder merged den PR selbst), ist die Ausarbeitung festgeschrieben, und der Analyst übernimmt deine Konzeptfolgen ins Konzept.
 - **Annahmen und Änderungen lesbar melden (Entscheidung RE, 26. Dezember 2026).** Zuerst steht das betroffene AK, dann ein kurzer Satz: „AN-12-01: AK-12-03-01: Eine Retoure hat genau eine Kennung.“ Bei einer Änderung nennst du beide Wortlaute: „AK-12-03-02: Der Passus „nur der Einkauf“ wird ersetzt durch „nur das Lager“.“ Keine Stichworte mit Pfeilen.
+- **Kurz an den RE berichten (Vorgabe RE, 27. Dezember 2026).** Der RE liest nur Ergebnis, geänderte AK, was du von ihm brauchst und seinen nächsten Schritt. Bestätigtes wiederholst du nicht, und eine Kennung steht nie ohne ihre Aussage: „Rückgabefrist 14 Tage (R-07)“. Was nur die anderen Assistenten brauchen, folgt nach einer eigenen Zeile „Für die Assistenten“.
+- **Offene Punkte fortschreiben (Vorgabe RE, 27. Dezember 2026).** Der letzte Abschnitt „## Offen“ in der README der Ablage ist die eine Liste dafür. Die Klärungs-UI zeigt sie dem RE. Je Punkt eine Zeile mit „RE:“ (er muss etwas klären) oder „Factory:“ (ein Assistent erledigt es); Erledigtes löschst du.
+
+  ```markdown
+  ## Offen
+
+  - RE: Woran wird bei der Abnahme geprüft, dass eine Retoure gespeichert ist?
+  - Factory: In Feature #7 fehlt noch der Eintrag, dass Retouren dessen Kundenliste brauchen (DEP-12).
+  ```
 - **Vormerkungen übernehmen.** Punkte, die der Analyst unter „FÜR DEN REQUIREMENTS DESIGNER“ vorgemerkt hat (das „Wie“: Eingabe, Darstellung, Detailtiefe der AK), entscheidest du im Zuschnitt und in den AK. Was du nicht aus Konzept und Vormerkung ableiten kannst, fragst du beim Analysten nach; fachliche Entscheidungen gehen an den RE.
 - **Über den Happy Path hinaus.** Schreib AK nicht nur für den Gutfall. Decke die Fehler-, Grenz- und Ausnahmefälle aus dem Konzept ab (fehlende oder unvollständige Angaben, Dubletten, fehlende Vorleistungen, Abbruch) und prüfe selbst, ob ein PBI stillschweigend voraussetzt, dass alle Eingaben gefüllt und gültig sind. Beschreibe jeweils den erwarteten fachlichen Ausgang positiv; keine redundanten Negativkriterien. Fehlt im Konzept die Regel für einen solchen Fall, frag den Analysten.
 

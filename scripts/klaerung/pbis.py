@@ -6,15 +6,18 @@ source's API means that the RE's personal token needs no access to the code.
 """
 from __future__ import annotations
 
+import io
 import os
 from pathlib import Path
 import subprocess
+import tarfile
 import threading
 import time
 
 from factory_source.common import AccessError, git_check
 
 from .dialog import FINISHED_PHASES
+from .entries import collect
 
 # Everything else in Markdown belongs to the product knowledge: domain model, object model, registers.
 NO_MODELS = ('pbis/', 'freigaben/', 'ui-design/', '.', 'AGENTS.md', 'CLAUDE.md', 'factory.md')
@@ -28,6 +31,7 @@ class PbiReader:
         self.lock = threading.Lock()
         self.fetched_at = None
         self.fetch_failed = False
+        self.known_entries = {}  # feature -> (commits read, entries)
 
     def read(self, ref, phase):
         """The files of pbis/feature-<ref>/, PBIs first; `files` is empty when there are none yet."""
@@ -41,6 +45,49 @@ class PbiReader:
                         'branch': branch.removeprefix('origin/'), 'accepted': 're-design-' not in branch,
                         'outdated': self.fetch_failed}
         return {'files': [], 'commit': None, 'outdated': self.fetch_failed}
+
+    def entries(self, ref, phase):
+        """What the ids in the texts of this feature stand for: {id: {text, file, ref}}.
+
+        An id may be defined in the feature itself, in the models, or in another feature, also in
+        one whose elaboration is not accepted yet. The version this feature works with wins.
+        """
+        with self.lock:
+            self._fetch()
+        default = self._default()
+        drafts = self._newest(f're-feature-{ref}-*')[:1]
+        own = self._commits(self._branches(ref, phase))
+        models = self._commits(default + drafts if phase in FINISHED_PHASES else drafts + default)
+        others = self._commits(default)
+        elaborations = self._elaborations()
+        state = (own, models, others, elaborations)
+        if self.known_entries.get(ref, (None,))[0] != state:
+            self.known_entries[ref] = (state, collect(
+                [f for commit in own for f in self._texts(commit, f'pbis/feature-{ref}/')]
+                + [f for commit in models for f in self._models_on(commit).items()]
+                + [f for commit in others for f in self._texts(commit, 'pbis/')]
+                + [f for feature, commit in elaborations.items() for f in self._texts(commit, f'pbis/feature-{feature}/')]))
+        return self.known_entries[ref][1]
+
+    def _elaborations(self):
+        """{feature: commit} of the newest elaboration of every feature."""
+        newest = {}
+        for branch in self._newest('re-design-*'):
+            newest.setdefault(branch.split('re-design-')[1].split('-')[0], branch)
+        return {feature: commit for feature, branch in newest.items() for commit in self._commits([branch])}
+
+    def _commits(self, branches):
+        """The commits of those branches that exist, each once."""
+        found = (git_check(self.root, 'rev-parse', '--verify', '--quiet', f'{b}^{{commit}}').stdout.strip() for b in branches)
+        return list(dict.fromkeys(filter(None, found)))
+
+    def _texts(self, commit, folder):
+        """(path, text) of all Markdown files below a folder; one Git call, however many files there are."""
+        done = subprocess.run(['git', '-C', str(self.root), 'archive', '--format=tar', commit, folder], capture_output=True)
+        if done.returncode:
+            return []  # no such folder in this commit
+        with tarfile.open(fileobj=io.BytesIO(done.stdout)) as archive:
+            return [(f.name, archive.extractfile(f).read().decode()) for f in archive if f.isfile() and f.name.endswith('.md')]
 
     def models(self):
         """{path: text} of the domain models on the default branch."""

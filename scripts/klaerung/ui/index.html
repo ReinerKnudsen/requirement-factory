@@ -56,17 +56,19 @@
       <div class="answer-foot"><p class="hint">Enter sendet, Umschalt+Enter beginnt eine neue Zeile.</p><button type="button" id="chat-stop" class="quiet" hidden>Abbrechen</button><button id="chat-send" class="primary" disabled>Fragen</button></div>
     </form>
   </section>
-  <aside id="draft-pane" class="draft-pane" aria-label="Konzept und PBIs">
+  <aside id="draft-pane" class="draft-pane" aria-label="Konzept, PBIs und offene Punkte">
     <button id="pane-feature" class="pane-feature" hidden></button>
     <div class="pane-head">
       <div class="documents" role="tablist" aria-label="Dokumente">
         <button id="show-draft" class="document-tab" role="tab" aria-controls="draft">Konzept</button>
         <button id="show-pbis" class="document-tab" role="tab" aria-controls="pbis">PBIs</button>
+        <button id="show-open" class="document-tab" role="tab" aria-controls="open">Offen</button>
       </div>
       <button id="toggle-draft" class="toggle" aria-expanded="true"></button>
     </div>
     <div id="draft" class="draft" role="tabpanel" aria-labelledby="show-draft" tabindex="0"></div>
     <div id="pbis" class="draft" role="tabpanel" aria-labelledby="show-pbis" tabindex="0" hidden></div>
+    <div id="open" class="draft" role="tabpanel" aria-labelledby="show-open" tabindex="0" hidden></div>
   </aside>
 </main>
 
@@ -80,6 +82,13 @@
     <p id="note-reader" class="hint"></p>
     <div class="dialog-actions"><button type="button" id="note-cancel" class="quiet">Abbrechen</button><button class="primary">Anmerkung übernehmen</button></div>
   </form>
+</dialog>
+
+<dialog id="entry-dialog" aria-labelledby="entry-title">
+  <h2 id="entry-title"></h2>
+  <div id="entry-text" class="text"></div>
+  <p id="entry-origin" class="hint"></p>
+  <div class="dialog-actions"><button id="entry-back" class="quiet">Zurück</button><button id="entry-show" class="secondary">Im Zusammenhang zeigen</button><button id="entry-close" class="primary">Schließen</button></div>
 </dialog>
 
 <dialog id="step-dialog" aria-labelledby="step-title">
