@@ -301,6 +301,24 @@ class PbiTests(PbiCase):
         accepted = self.read('RE-Ausarbeitung-bestaetigt')
         self.assertEqual((accepted['branch'], accepted['accepted'], accepted['files'][0]['title']), ('main', True, 'PBI-12-01 Alt'))
 
+    def test_ui_draft_from_its_branch_while_the_designer_works(self):
+        folder = 'ui-design/entwuerfe/feature-12'
+        self.commit(f'{folder}/ablauf.html', 'angenommen')
+        self.git('checkout', '-qb', 'claude/re-ui-12-1')
+        self.commit(f'{folder}/ablauf.html', 'neuer Ablauf')
+        self.commit(f'{folder}/README.md', 'Übersicht')
+        self.read('RE-UI-Design')
+        draft = self.workspace.ui(12)
+        self.assertEqual(([f['title'] for f in draft['files']], draft['prototype'], draft['accepted']), (['Ablauf und Skizzen'], False, False))
+        self.assertEqual(self.workspace.ui_page(12, draft['commit'], 'ablauf.html'), 'neuer Ablauf')
+        self.commit(f'{folder}/prototyp.html', 'klickbar')
+        self.read('RE-UI-Design')
+        self.assertEqual([f['name'] for f in self.workspace.ui(12)['files']], ['prototyp.html', 'ablauf.html'])
+        self.assertTrue(self.workspace.ui(12)['prototype'])
+        self.read('RE-Ausarbeitung-bestaetigt')
+        self.assertEqual((self.workspace.ui(12)['accepted'], self.workspace.ui(12)['prototype']), (True, False))
+        self.assertEqual(self.workspace.ui(13)['files'], [])
+
     def test_last_known_state_when_the_remote_is_unreachable(self):
         self.commit(f'{self.FOLDER}/PBI-12-01-annehmen.md', '# PBI-12-01 Retoure annehmen')
         self.read()
@@ -427,7 +445,8 @@ class PhaseTests(ProjectCase):
 
     def test_only_the_next_step_of_the_re_is_allowed(self):
         allowed = {(None, 'RE-Eingang'), ('RE-Analyse', 'RE-Umfang-bestaetigt'),
-                   ('RE-Umfang-zur-Sichtung', 'RE-Umfang-bestaetigt'), ('RE-Design', 'RE-Ausarbeitung-bestaetigt')}
+                   ('RE-Umfang-zur-Sichtung', 'RE-Umfang-bestaetigt'), ('RE-Design', 'RE-Ausarbeitung-bestaetigt'),
+                   ('RE-UI-Design', 'RE-Ausarbeitung-bestaetigt')}
         for current in (None, *PHASES):
             for target in (None, *PHASES):
                 labels = ['Kunde'] + ([current] if current else [])
@@ -513,7 +532,7 @@ class ServerTests(ProjectCase):
                 return error.code, error.read().decode()
 
     def test_page_and_every_file_it_needs(self):
-        for path in ('/', '/app.js', '/answer.js', '/text.js', '/notes.js', '/chat.js', '/phases.js', '/open.js', '/style.css'):
+        for path in ('/', '/app.js', '/answer.js', '/text.js', '/notes.js', '/chat.js', '/phases.js', '/open.js', '/ui-draft.js', '/style.css'):
             self.assertEqual(self.request(path)[0], 200, path)
         self.assertEqual(self.request('/../server.py')[0], 404)
 
@@ -534,6 +553,19 @@ class ServerTests(ProjectCase):
         self.assertEqual(self.request('/api/features/12/answer', answer, **json_type)[0], 409)
         self.assertEqual(self.request('/api/features/12/answer', {'text': 'x'}, **json_type)[0], 400)
 
+    def test_a_ui_draft_runs_in_a_sandbox_of_its_own(self):
+        commit = 'a' * 40
+        with patch.object(self.workspace, 'ui_page', return_value='<h1>Entwurf</h1>') as page:
+            with urlopen(f'http://127.0.0.1:{self.server.server_port}/ui/12/{commit}/prototyp.html', timeout=5) as response:
+                policy, text = response.headers['Content-Security-Policy'], response.read().decode()
+            page.assert_called_once_with(12, commit, 'prototyp.html')
+            for path in (f'/ui/12/{commit}/../x.html', '/ui/12/main/prototyp.html', f'/ui/12/{commit}/README.md'):
+                self.assertEqual(self.request(path)[0], 404, path)
+        self.assertIn('Entwurf', text)
+        self.assertIn('data-ui', text)  # the script for notes
+        self.assertTrue(policy.startswith("sandbox allow-scripts; default-src 'none'"))
+        self.assertNotIn('allow-same-origin', policy)
+
     def test_other_websites_cannot_use_the_server(self):
         answer = {'text': 'F1.1: ja', 'last_seen': '1'}
         self.assertEqual(self.request('/api/features/12/answer', answer, **{'Content-Type': 'text/plain'})[0], 415)
@@ -545,8 +577,8 @@ class ServerTests(ProjectCase):
 class AnswerTextTests(unittest.TestCase):
     def test_answer_and_notes(self):
         # Without a package.json older Node versions read .js as CommonJS; a copy as .mjs works everywhere.
-        module = lambda text: re.sub(r"'[./a-z]*/(\w+)\.js'", r"'./\1.mjs'", text)
-        for name in ('answer', 'notes', 'chat', 'open'):
+        module = lambda text: re.sub(r"'[./a-z]*/([\w-]+)\.js'", r"'./\1.mjs'", text)
+        for name in ('answer', 'notes', 'chat', 'open', 'ui_draft'):
             with self.subTest(name), tempfile.TemporaryDirectory() as folder:
                 for script in (ROOT / 'scripts/klaerung/ui').glob('*.js'):
                     Path(folder, f'{script.stem}.mjs').write_text(module(script.read_text()))

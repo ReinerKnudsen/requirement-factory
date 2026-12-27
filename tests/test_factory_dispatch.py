@@ -25,6 +25,7 @@ class Bot:
         assert method=='GET'
         return self.events if 'resource_label_events' in endpoint else [self.issue]
     def show(self,iid):return self.issue
+    def contributions(self,iid):return []
     def issue_path(self,iid):return self.prefix+f'issues/{iid}'
     def phase(self,iid,name,expected):
         assert expected==self.issue['updated_at']
@@ -351,10 +352,10 @@ class DispatchTests(unittest.TestCase):
         self.assertEqual([c[:3] for c in calls],[('open','claude/re-design-1-5','main'),('merge','claude/re-design-1-5','main')])
         self.assertIn('RE-Ausarbeitung-bestaetigt',calls[0][3])
         self.assertEqual(calls[1][3],['RE-Ausarbeitung-bestaetigt'])  # phase set before the merge
-        self.assertEqual(started,[(1,8,'concept-sync'),(1,8,'junior')])
+        self.assertEqual(started,[(1,8,'concept-sync'),(1,8,'junior'),(1,8,'ui')])
         # the merge event that follows finds the issue accepted and starts nothing more
         self.assertFalse(d.merged_once(self.bot,'claude/re-design-1-5','sha',start)['started'])
-        self.assertEqual(len(started),2)
+        self.assertEqual(len(started),3)
 
     def test_a_failed_merge_leaves_the_elaboration_in_review(self):
         root,git=self.git_project('claude/re-design-1-5')
@@ -377,13 +378,13 @@ class DispatchTests(unittest.TestCase):
         start=lambda iid,event,mode:started.append((iid,event,mode)) or True
         self.assertTrue(d.merged_once(self.bot,'claude/re-design-1-5',None,start,check=True)['would_start'])
         answer=d.merged_once(self.bot,'claude/re-design-1-5','abc123',start)
-        self.assertEqual(started,[(1,'abc123','concept-sync'),(1,'abc123','junior')]);self.assertTrue(answer['ok'])
+        self.assertEqual(started,[(1,'abc123','concept-sync'),(1,'abc123','junior'),(1,'abc123','ui')]);self.assertTrue(answer['ok'])
         self.assertEqual(self.bot.issue['labels'],['RE-Ausarbeitung-bestaetigt'])  # a merge by hand accepts too
         self.bot.issue['labels']=['RE-Design']
         self.assertFalse(d.merged_once(self.bot,'claude/factory-update-1234',None,start)['started'])
         self.bot.issue['labels']=['RE-Analyse']
         self.assertFalse(d.merged_once(self.bot,'claude/re-design-1-5','abc123',start)['started'])
-        self.assertEqual(len(started),2)
+        self.assertEqual(len(started),3)
         prompt=d.concept_sync_prompt(self.bot,1,'abc123','run','/f','helper','access','main')
         self.assertIn('festgeschrieben',prompt);self.assertIn('Die PBIs selbst änderst du nicht',prompt)
         self.assertIn('Konzeptfolge für den Analysten',prompt)
@@ -607,10 +608,10 @@ class DispatchTests(unittest.TestCase):
             self.assertTrue(consult(check=True)['would_start'])
         self.assertEqual((merges,started),([],[]))
         self.assertTrue(consult()['ok'])
-        self.assertEqual((merges,started),(['claude/re-design-1-5'],[(1,8,'concept-sync'),(1,8,'junior')]))
+        self.assertEqual((merges,started),(['claude/re-design-1-5'],[(1,8,'concept-sync'),(1,8,'junior'),(1,8,'ui')]))
         # later comments find the elaboration merged
         self.assertIn('bereits gemergt',consult()['reason'])
-        self.assertEqual(len(started),2)
+        self.assertEqual(len(started),3)
 
     def test_an_acceptance_set_by_the_bot_is_not_caught_up(self):
         root,_,_=self.accepted_while_the_designer_worked()

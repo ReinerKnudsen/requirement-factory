@@ -27,7 +27,7 @@ class LiveTestTests(unittest.TestCase):
         bot = FakeGitHub()
         live_test.ensure_github_labels(bot)
         self.assertEqual(bot.posted, ['RE-Analyse', 'RE-Umfang-zur-Sichtung', 'RE-Umfang-bestaetigt',
-                                      'RE-Design', 'RE-Ausarbeitung-bestaetigt', 'RE-QS'])
+                                      'RE-Design', 'RE-Ausarbeitung-bestaetigt', 'RE-UI-Design', 'RE-QS'])
 
     def test_token_file_is_private_and_ignored(self):
         with tempfile.TemporaryDirectory() as folder:

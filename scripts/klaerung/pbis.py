@@ -1,4 +1,4 @@
-"""Reads PBIs and domain models from Git, without touching the working copy.
+"""Reads PBIs, domain models and UI drafts from Git, without touching the working copy.
 
 While the Requirements Designer works, they are on the branch <engine>/re-design-<issue>-...;
 after the RE accepted them, they are on the default branch. Reading through Git instead of the
@@ -9,12 +9,13 @@ from __future__ import annotations
 import io
 import os
 from pathlib import Path
+import re
 import subprocess
 import tarfile
 import threading
 import time
 
-from factory_source.common import AccessError, git_check
+from factory_source.common import UI_DESIGN, AccessError, git_check
 
 from .dialog import FINISHED_PHASES
 from .entries import collect
@@ -23,6 +24,16 @@ from .entries import collect
 NO_MODELS = ('pbis/', 'freigaben/', 'ui-design/', '.', 'AGENTS.md', 'CLAUDE.md', 'factory.md')
 FETCH_SECONDS = 60   # look for new commits at most this often
 FETCH_TIMEOUT = 20
+
+
+# The pages of a UI draft (ui-designer.md); the most recent stage comes first.
+PROTOTYPE = 'prototyp.html'
+UI_TITLES = {PROTOTYPE: 'Prototyp', 'ablauf.html': 'Ablauf und Skizzen'}
+UI_PAGE = re.compile(r'\w[\w.-]*\.html')
+
+
+def ui_folder(ref):
+    return f'ui-design/entwuerfe/feature-{ref}/'
 
 
 class PbiReader:
@@ -45,6 +56,26 @@ class PbiReader:
                         'branch': branch.removeprefix('origin/'), 'accepted': 're-design-' not in branch,
                         'outdated': self.fetch_failed}
         return {'files': [], 'commit': None, 'outdated': self.fetch_failed}
+
+    def ui(self, ref, phase):
+        """The pages of the UI draft, prototype first: {files: [{name, title}], commit, date, accepted, prototype}."""
+        with self.lock:
+            self._fetch()
+        drafts = self._newest(f're-ui-{ref}-*')
+        for branch in drafts + self._default() if phase == UI_DESIGN else self._default() + drafts:
+            found = git_check(self.root, 'ls-tree', '-z', '--name-only', branch, ui_folder(ref))
+            names = [n.rsplit('/', 1)[-1] for n in found.stdout.split('\0') if UI_PAGE.fullmatch(n.rsplit('/', 1)[-1])]
+            if names:
+                commit, date = self._git('log', '-1', '--format=%H %cI', branch, '--', ui_folder(ref)).split()
+                names.sort(key=lambda n: (list(UI_TITLES).index(n) if n in UI_TITLES else len(UI_TITLES), n))
+                return {'files': [{'name': n, 'title': UI_TITLES.get(n, n.removesuffix('.html'))} for n in names],
+                        'commit': commit, 'date': date, 'accepted': 're-ui-' not in branch,
+                        'prototype': names[0] == PROTOTYPE, 'outdated': self.fetch_failed}
+        return {'files': [], 'commit': None, 'prototype': False, 'outdated': self.fetch_failed}
+
+    def ui_page(self, ref, commit, name):
+        """The HTML of one page of a draft, exactly as it was in this commit."""
+        return self._git('show', f'{commit}:{ui_folder(ref)}{name}')
 
     def entries(self, ref, phase):
         """What the ids in the texts of this feature stand for: {id: {text, file, ref}}.
@@ -148,5 +179,5 @@ class PbiReader:
     def _git(self, *args):
         done = git_check(self.root, *args)
         if done.returncode:
-            raise AccessError('Die PBIs lassen sich nicht aus Git lesen.')
+            raise AccessError('Die PBIs oder der UI-Entwurf lassen sich nicht aus Git lesen.')
         return done.stdout

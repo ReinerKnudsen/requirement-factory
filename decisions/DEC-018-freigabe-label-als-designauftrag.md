@@ -43,7 +43,7 @@ Betrachtet wurden:
 - Technisch: Der Dispatcher kennt die Operationen `design` (Freigabe) und `consult` (Bot-Dialog), der GitHub-Workflow startet sie. Die Quellen erkennen ein menschlich gesetztes Label allgemein, nicht nur `RE-Eingang`.
 - Der lokale `watch`-Betrieb startet den Designer bei einer Freigabe ebenfalls. Der Bot-Dialog läuft vorerst nur im GitHub-Actions-Weg, so wie die automatische Fortsetzung nach Antworten.
 - Bewusst akzeptiert: Ein versehentlich gesetztes Label startet einen Designerlauf. Das Entfernen des Labels oder ein Kommentar stoppt ihn nicht; die Ergebnisse liegen aber nur in einem eigenen Branch und Draft-PR und werden nicht gemergt.
-- UI-Design bleibt ein eigener ausdrücklicher Auftrag; die Freigabe beauftragt keinen UI-Designer. Der Integrator (`RE-QS`) bleibt ebenfalls ein eigener Schritt (seit 24. Dezember 2026 geändert durch [DEC-020](DEC-020-integrator-als-koordinator.md)).
+- UI-Design bleibt ein eigener ausdrücklicher Auftrag; die Freigabe beauftragt keinen UI-Designer (seit 27. Dezember 2026 geändert durch [DEC-021](DEC-021-ui-designer-startet-nach-annahme.md): Er startet nach der Annahme der Ausarbeitung, wenn sie ein UI verlangt). Der Integrator (`RE-QS`) bleibt ebenfalls ein eigener Schritt (seit 24. Dezember 2026 geändert durch [DEC-020](DEC-020-integrator-als-koordinator.md)).
 - Bestehende unbestellte Entwürfe werden durch diese Regel weder nachträglich bestätigt noch gelöscht.
 
 ## Offene Punkte und spätere Nachträge

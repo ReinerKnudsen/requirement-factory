@@ -40,11 +40,20 @@ Die Trennung ist nötig, weil der Assistent nur auf Beiträge von Menschen reagi
 - **Links unten:** das Antwortfeld mit allen offenen Kennungen. Ein Klick auf eine Kennung springt an ihre Zeile; steht der Cursor in einer Zeile, zeigt der obere Bereich die Frage dazu. Die Trennlinie lässt sich verschieben.
 - **Rechts, Tab „Konzept“:** Anliegen, aktueller Entwurf des Analysten und am Ende alle Annahmen mit Status.
 - **Rechts, Tab „PBIs“:** die PBIs zum Aufklappen, danach die übrigen Dateien der Ablage. In einem PBI sind „Ergebnis und Nutzen“ und „Akzeptanzkriterien“ offen, alle anderen Abschnitte öffnest du bei Bedarf (Entscheidung RE, 27. Dezember 2026). Die rechte Seite ist einklappbar.
+- **Rechts, Tab „UI-Entwurf“:** Ablauf, Skizzen und Prototyp des UI-Designers zum Ausprobieren, sobald es einen Entwurf gibt.
 - **Rechts, Tab „Offen“:** alles Offene, getrennt nach „Wartet auf deine Antwort“, „Musst du noch klären“ und „Erledigen die Assistenten“.
 
 Gelb bedeutet überall: noch ohne Antwort.
 
 Die PBIs liest die UI über Git aus `pbis/feature-<Nummer>/`, ohne die Arbeitskopie zu ändern: während der Ausarbeitung aus dem neuesten Branch `<engine>/re-design-<Nummer>-…`, nach `RE-Ausarbeitung-bestaetigt` aus dem Hauptbranch. Der persönliche Token braucht dafür kein weiteres Recht, aber `git fetch` muss im Ordner des Fachprojekts ohne Passwortabfrage funktionieren. Gelingt es nicht, zeigt die UI den letzten bekannten Stand und sagt das. Eine abweichende PBI-Ablage aus `factory.md` kennt sie noch nicht.
+
+## UI-Entwurf ansehen und anmerken
+
+Der Tab zeigt den Entwurf so, wie ihn der UI-Designer gebaut hat; du kannst ihn direkt bedienen. „Breit ansehen“ gibt ihm die ganze Fensterbreite.
+
+„Anmerken“ schaltet um: Der nächste Klick bedient den Entwurf nicht, sondern wählt eine Komponente aus. Deine Anmerkung landet wie eine Anmerkung zum Konzept beim Antwortfeld und geht mit „Antwort senden“ raus, mit Komponente und Fassung. Mehrere Anmerkungen gehen zusammen als ein Kommentar.
+
+Der Entwurf läuft abgeschottet: Er kann nichts nachladen, die Klärungs-UI nicht bedienen und nichts im Browser speichern. Gelesen wird er wie die PBIs über Git aus `ui-design/entwuerfe/feature-<Nummer>/`, während der Arbeit aus `<engine>/re-ui-<Nummer>-…`, danach aus dem Hauptbranch.
 
 ## Offene Punkte
 
@@ -118,13 +127,15 @@ Mit GitHub Actions beginnt nach dem Senden die nächste Runde. Mit dem lokalen S
 
 ## Labels setzen
 
-Die UI bietet immer nur den nächsten Schritt an, der dem RE zusteht (Entscheidung RE, 23. Dezember 2026). Alle anderen Wechsel nehmen Analyst, Requirements Designer und Dispatcher vor.
+Die UI bietet immer nur den nächsten Schritt an, der dem RE zusteht (Entscheidung RE, 23. Dezember 2026). Alle anderen Wechsel nehmen Analyst, Requirements Designer, UI-Designer und Dispatcher vor.
 
 | Aktuelles Label | Schaltfläche | Gesetztes Label | Folge |
 | --- | --- | --- | --- |
 | keines | Feature starten | `RE-Eingang` | Der Analyst beginnt. |
 | `RE-Analyse` oder `RE-Umfang-zur-Sichtung` | Umfang bestätigen | `RE-Umfang-bestaetigt` | Der Requirements Designer beginnt. |
-| `RE-Design` | Ausarbeitung annehmen | `RE-Ausarbeitung-bestaetigt` | Die Ausarbeitung wird gemergt, der Analyst gleicht das Konzept an. |
+| `RE-Design` | Ausarbeitung annehmen | `RE-Ausarbeitung-bestaetigt` | Die Ausarbeitung wird gemergt, der Analyst gleicht das Konzept an. Braucht das Feature ein UI, beginnt danach der UI-Designer; der Dialog nennt vor dem Setzen, ob es so ist. |
+| `RE-UI-Design`, nur Ablauf und Skizzen | Ablauf bestätigen | `RE-Ausarbeitung-bestaetigt` | Der UI-Designer baut den Prototyp. |
+| `RE-UI-Design`, Prototyp liegt vor | UI-Entwurf annehmen | `RE-Ausarbeitung-bestaetigt` | Der Entwurf wird festgeschrieben; Folgen für AK arbeitet der Requirements Designer ein. |
 | alle anderen | keine | | Hier ist der RE nicht am Zug. |
 
 Solange Fragen oder Annahmen offen sind, lässt sich der Umfang nicht bestätigen: Eine Freigabe soll nichts stillschweigend mitbestätigen (Entscheidung RE, 23. Dezember 2026). Außerdem nennt die UI vor dem Setzen die Folge und weist auf nicht gesendeten Text und eine noch laufende Antwort hin. Hat sich das Feature seit dem letzten Laden geändert, wird das Label nicht gesetzt und erst der neue Stand gezeigt.

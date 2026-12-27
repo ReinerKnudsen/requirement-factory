@@ -129,7 +129,7 @@ class JuniorTests(Project):
             with patch.object(d,'candidates',return_value=[(2,5)]):
                 return d.accept_missed(self.bot,2,self.root,'claude',lambda *a:started.append(a) or True,check)
         self.assertTrue(missed(check=True)['would_start']);self.assertEqual(started,[])
-        self.assertTrue(missed()['ok']);self.assertEqual(started,[(2,'0','junior-findings')])
+        self.assertTrue(missed()['ok']);self.assertEqual(started,[(2,'0','junior-findings'),(2,'0','ui')])
         self.bot.comments.append(d.JUNIOR_REVIEWED+'\n\nErledigt.')
         self.assertFalse(missed()['started'])
 

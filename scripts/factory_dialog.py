@@ -28,6 +28,11 @@ ALIGNED='Konzeptabgleich nach der Annahme'
 # The Junior's unchanged report after the acceptance, and what the Analyst makes of it.
 JUNIOR_REPORT='Bericht des Junior Engineers'
 JUNIOR_REVIEWED='Auswertung des Junior-Berichts'
+# The UI-Designer presents a draft; the dispatcher notes that the RE accepted it.
+UI_REPORT='Bericht des UI-Designers'
+UI_ACCEPTED='UI-Entwurf angenommen'
+# How a comment of the dispatcher itself ends; it is no work of a worker.
+DISPATCHER_NOTE='(Vom Dispatcher vermerkt.)'
 # A line of a worker that names other features its work touches: "Betrifft auch: #2, #5".
 REACH_LABEL='Betrifft auch:'
 
@@ -78,6 +83,12 @@ def by_worker(contribution):
     return bool(author and author.is_self and not by_integrator(contribution))
 
 
+def latest_of_worker(items):
+    """The newest comment of a worker, without notes of the Integrator and the dispatcher; None if there is none."""
+    return next((c for c in reversed(items) if by_worker(c)
+                 and (marker(c)==UI_ACCEPTED or not c.body.rstrip().endswith(DISPATCHER_NOTE))),None)
+
+
 def since_person(items):
     """Everything after the last human comment or the last acceptance: one uninterrupted chain of bot rounds."""
     last=max((i for i,c in enumerate(items) if by_person(c) or by_worker(c) and marker(c)==ALIGNED),default=-1)
@@ -101,8 +112,8 @@ def open_hints(items):
     for i,c in enumerate(items):
         if not by_integrator(c) or marker(c) not in HINTS:continue
         later=[x for x in items[i+1:] if by_worker(x)]
-        # Questions between the workers are part of the work on a hint, not a failed attempt.
-        attempts=[x for x in later if marker(x) not in (CONSULT_QUESTION,CONSULT_ANSWER)]
+        # Questions between the workers and the UI-Designer's work are no failed attempts at a hint.
+        attempts=[x for x in later if marker(x) not in (CONSULT_QUESTION,CONSULT_ANSWER,UI_REPORT,UI_ACCEPTED)]
         done=set().union(*(answered_ids(x) for x in later))
         for hint in dict.fromkeys(HINT_ID.findall(c.body)) or ['']:
             if hint in done or not hint and later:continue

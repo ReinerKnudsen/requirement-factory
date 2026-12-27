@@ -60,7 +60,8 @@ class Source:
     def merge_change_request(self,branch,base):self.merges.append(branch);self.merge(branch);return 'url'
 
 
-class WatchTests(unittest.TestCase):
+class Project(unittest.TestCase):
+    """A project folder with its remote, the issue tracker above and a starter whose AI is a function."""
     def setUp(self):
         temp=tempfile.TemporaryDirectory();self.addCleanup(temp.cleanup);self.temp=Path(temp.name)
         self.path=self.temp/'journal.sqlite3';self.source=Source();self.source.merge=self.merge
@@ -88,6 +89,7 @@ class WatchTests(unittest.TestCase):
         patcher=patch.object(d,'run_worker',side_effect=run_worker);patcher.start();self.addCleanup(patcher.stop)
         def launch_step(iid,event,mode,start,resume):
             if mode=='junior':return True
+            if mode=='ui':return d.launch_ui(self.source,iid,event,self.root,start)
             ok=d.launch(self.path,self.source,iid,event,self.root,Path('/helper.py'),self.temp/'trees',from_config=True,mode=mode,resume=resume)
             if ok:d.keep_branch(d.run_folder(self.path,iid,mode))
             return ok
@@ -101,6 +103,8 @@ class WatchTests(unittest.TestCase):
     def commit(self,folder,name):
         (folder/name).write_text(name);self.git(folder,'add','.');self.git(folder,'commit','-q','-m',name)
 
+
+class WatchTests(Project):
     def test_a_feature_runs_from_entry_to_acceptance_without_a_server(self):
         source=self.source;source.add(1);source.label(1,'RE-Eingang')
         def work(folder,prompt):

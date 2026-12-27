@@ -147,3 +147,8 @@ def branch_prefix(engine):
 def design_prefix(engine):
     """Branches of the Requirements Designer, e.g. claude/re-design-12-<event>."""
     return f'{checked(engine)}/re-design-'
+
+
+def ui_prefix(engine):
+    """Branches of the UI-Designer, e.g. claude/re-ui-12-<event>."""
+    return f'{checked(engine)}/re-ui-'

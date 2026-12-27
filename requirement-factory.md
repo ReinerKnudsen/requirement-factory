@@ -43,7 +43,7 @@ Ein eigenständiger gemeinsamer Factory-Dienst wäre eine mögliche spätere Lau
 | --- | --- | --- |
 | Analyst | Mit REs Ziele und Fachkonzepte entwickeln, Lücken und Widersprüche erkennen, Lösungswege hinterfragen und Alternativen anbieten; Modelle und Konzept fortschreiben. Rückfragen des Requirements Designers aus dem freigegebenen Konzept beantworten. | Im Konzeptauftrag keine PBIs oder AK erstellen beziehungsweise überarbeiten. Geklärten Stand zur Sichtung vorlegen; die Freigabe mit `RE-Umfang-bestaetigt` setzt nur der RE. Fachliche Konflikte und Prioritäten gehen an den benannten PO. |
 | Requirements Designer | Für das freigegebene Feature im festgehaltenen Stand fachlich geschnittene PBIs, prüfbare AK, möglichst Testfälle und konkrete Abhängigkeiten entwickeln. | Änderungsentwurf in eigenem Branch. Neue Verpflichtungen bleiben Vorschläge. Konzeptfragen klärt er mit dem Analysten, fachliche Entscheidungen gehen an den RE ([DEC-018](decisions/DEC-018-freigabe-label-als-designauftrag.md)). |
-| UI-Designer | Für einen ausdrücklich beauftragten Konzeptstand eine schlüssige Nutzerführung mit Informationsstruktur, Ansichten, Interaktionen und Zuständen entwickeln; vorhandene UI-Ideen kritisch nutzen. | Eigener Entwurf in `ui-design/`, keine stillschweigenden Fachentscheidungen, PBI-/AK-Änderungen oder Produktimplementierung. Gestaltungsfragen selbst lösen, Beschreibungsunklarheiten an den Requirements Designer, fachliche Entscheidungen an Analyst/RE. |
+| UI-Designer | Für ein angenommenes Feature, das ein UI braucht (DEC-021), eine schlüssige Nutzerführung mit Informationsstruktur, Ansichten, Interaktionen und Zuständen entwickeln; vorhandene UI-Ideen kritisch nutzen. | Eigener Entwurf in `ui-design/`, keine stillschweigenden Fachentscheidungen, PBI-/AK-Änderungen oder Produktimplementierung. Gestaltungsfragen selbst lösen, Beschreibungsunklarheiten an den Requirements Designer, fachliche Entscheidungen an Analyst/RE. |
 | Integrator | Änderungen zwischen Features koordinieren: Handlungsbedarf erkennen und Prüfungen und Korrekturen delegieren, bis sie eingearbeitet sind ([DEC-020](decisions/DEC-020-integrator-als-koordinator.md)). | Befunde zu Konzept, Regeln und allem Ungeklärten an den Analysten, zu PBIs und AK an den Requirements Designer; UI-Befunde an den UI-Designer, sofern beauftragt. Ändert selbst nichts Fachliches, fragt den RE nicht selbst und gibt nichts fachlich frei. |
 
 Innerhalb eines Features übernimmt die führende Gesprächssession Analystenrolle und Koordination. Zwischen den Features koordiniert der Integrator. Aktive kreative Mitarbeit, Ebenentreue und sichtbare Annahmen gelten für alle Rollen. Spezialisierung entbindet niemanden vom Mitdenken.
@@ -55,9 +55,8 @@ flowchart TD
   H["RE / zuständiger PO"] <--> A["Analyst: Fachkonzept und Modelle"]
   A --> K["Konzeptstand mit RE abgleichen"]
   K -.->|RE beauftragt Requirements Design für diesen Stand| D["Requirements Designer: PBIs und AK"]
-  K -.->|RE beauftragt UI-Design für diesen Stand| U["UI-Designer: Bedienkonzept und Prototyp"]
-  U -->|Beschreibungsunklarheit| D
-  U -->|Fachliche Entscheidung| A
+  D -->|RE nimmt an, UI ist nötig| U["UI-Designer: Ablauf und Prototyp"]
+  U -->|Folgen für AK| D
   D --> I["Integrator: Konzept, Anforderungen und UI abgleichen"]
   U --> I
   I -->|PBI-/AK-Korrektur im Auftrag| D
@@ -65,19 +64,13 @@ flowchart TD
   I -->|Fachliche Klärung| A
 ```
 
-Visualisierungsprüfung: Beide Entwurfsrollen haben eigene Aufträge je Konzeptstand. Die Pfeile für Rückmeldungen erweitern keine Aufträge und starten keine Worker. Ein früher UI-Entwurf kann ohne fertig ausgearbeitete PBIs beauftragt werden.
+Visualisierungsprüfung: Der UI-Designer folgt auf die Annahme der PBIs und gibt Folgen für AK an den Requirements Designer zurück.
 
-## UI-Design als eigener Konzeptauftrag
+## UI-Design nach der Annahme
 
-Bestätigte Ergänzung vom 15. Dezember 2026: Die bisherige Rolle Designer heißt **Requirements Designer**. Der **UI-Designer** gestaltet das zusammenhängende Bedienkonzept für einen fachlichen Ablauf; PBI-Grenzen bestimmen nicht automatisch Ansichten oder Navigation. UI-Arbeit kann früh auf einem abgeglichenen Fachkonzept aufsetzen. Sie setzt keine vollständige PBI-Ausarbeitung voraus und ersetzt diese nicht.
+Entscheidung vom 27. Dezember 2026 ([DEC-021](decisions/DEC-021-ui-designer-startet-nach-annahme.md)): Der Requirements Designer schlägt mit der Zeile „UI: …“ vor, ob ein Feature ein UI braucht. Der RE bestätigt sie mit `RE-Ausarbeitung-bestaetigt`; bei „nötig“ startet danach der UI-Designer. Er zeigt zuerst Ablauf und Skizzen, nach der Bestätigung des RE den Prototyp. Ändert der angenommene Entwurf AK, arbeitet der Requirements Designer sie ein, und der RE nimmt die Ausarbeitung erneut an.
 
-Ein Requirements-Design-Auftrag beauftragt kein UI-Design und umgekehrt. Den Requirements Designer beauftragt der RE mit der [Freigabe zur Ausarbeitung](#freigabe-zur-ausarbeitung). Den UI-Designer beauftragt er ausdrücklich für genau ein Konzept in einem referenzierbaren Stand mit benanntem Ergebnis und Schreibbereich; Konzeptbestätigung, Labels, abgelegte Vorlagen, Rückmeldungen oder frühere Aufträge erteilen ihm keine Dauerfreigabe. Der Analyst kann parallel weitere Konzepte klären. Der bestehende Auftragsnachweis gilt entsprechend für beide Rollen.
-
-Der UI-Designer erhält im Fachrepository das eigene Arbeitsverzeichnis `ui-design/`. Der Nutzer legt vorhandene Ideen, Screenshots, Vorlagen und Konzepte unter `ui-design/vorlagen/` ab; der UI-Designer sichtet sie im ausdrücklich beauftragten Umfang selbst. Ergebnisse werden getrennt und pro Konzept unter `ui-design/entwuerfe/<konzeptreferenz>/` geführt. Vorlagen bleiben erhalten, ihre Verbindlichkeit wird geprüft. Ein Dateieingang startet keinen Worker.
-
-Jede interaktive UI-Vorschau ermöglicht Annotationen direkt an Komponenten mit Bezug auf die betrachtete Entwurfsfassung. Ihre Abgabe beauftragt die sofortige Bearbeitung durch den UI-Designer innerhalb dieses Konzeptauftrags; keine weitere Start- oder Fortsetzungsbestätigung. Bei laufender Bearbeitung werden zusätzliche Annotationen unmittelbar angenommen und sichtbar nacheinander bearbeitet. Fragen, Einwände und Änderungen erhalten eine passende begründete Reaktion. Neue Fachregeln, anderer Umfang und PBI-/AK-Arbeit behalten ihre bestehenden Zuständigkeiten. Eingang, Rückfragen und Ergebnis sind nachvollziehbar sichtbar. Dies ist keine automatische Beauftragung anderer Rollen oder Konzepte. Siehe [verbindlicher Annotationsweg](ui-designer.md#verbindliche-annotationen-in-interaktiven-ui-vorschauen).
-
-[UI-Designer: Arbeitsauftrag, Rückmeldungen und Ablage](ui-designer.md) konkretisiert die Rolle. Die [Auftragsvorlage](templates/ui-design-auftrag.md) ist eine Formulierungshilfe, kein Pflichtformular für den RE. Die Initialisierung beziehungsweise ein ausdrücklich beauftragtes Update richtet die Ablage aus den versionierten Vorlagen ein; vorhandene Projektinhalte werden erhalten. Die Definition und die Ablage allein starten keinen UI-Designer.
+Der UI-Designer arbeitet im Fachrepository unter `ui-design/`: Vorlagen des RE in `vorlagen/`, Entwürfe in `entwuerfe/feature-<Nummer>/`, gemeinsame Muster in `gestaltung.md`. Kommentare und Anmerkungen an einzelnen Komponenten bearbeitet er sofort. PBIs, AK, Konzept und Produktcode ändert er nie. Einzelheiten: [UI-Designer](ui-designer.md).
 
 <a id="freigabe-zur-ausarbeitung"></a>
 
@@ -93,7 +86,7 @@ Entscheidung vom 19. Dezember 2026 ([DEC-018](decisions/DEC-018-freigabe-label-a
 
 Beispiel: Das Konzept nennt eine Rückgabefrist von 14 Tagen, aber nicht, ab wann sie zählt. Steht der Fristbeginn im Domänenmodell, beantwortet der Analyst die Rückfrage D1.1 mit Fundstelle. Steht er nirgends, ist das eine fachliche Entscheidung, und der RE bekommt die Frage.
 
-UI-Design bleibt ein eigener ausdrücklicher Auftrag; die Freigabe beauftragt es nicht. Der Integrator startet unabhängig von der Freigabe, wenn Features zusammen betrachtet werden müssen ([Label-Automatisierung](label-automatisierung.md#integrator-zwischen-den-features)).
+Die Freigabe startet keinen UI-Designer; das tut erst die Annahme der Ausarbeitung, wenn sie ein UI verlangt ([DEC-021](decisions/DEC-021-ui-designer-startet-nach-annahme.md)). Der Integrator startet unabhängig von der Freigabe, wenn Features zusammen betrachtet werden müssen ([Label-Automatisierung](label-automatisierung.md#integrator-zwischen-den-features)).
 
 ```mermaid
 flowchart TD
@@ -202,6 +195,6 @@ Issue-Abonnements und gezielte Erwähnungen ermöglichen die Benachrichtigung de
 
 ## Aktueller Umfang und offene Ausgestaltung
 
-Festgelegt sind der Start mit einem Feature-Issue, der gemeinsame GitLab-Dialog, die Umfangsklärung vor PBI-Detailarbeit, Integrator und Befundwege sowie die getrennte ausdrückliche Beauftragung von Requirements Designer und UI-Designer je Konzeptstand durch den RE. Die Vorgangsdefinition konkretisiert dies zur Erprobung.
+Festgelegt sind der Start mit einem Feature-Issue, der gemeinsame GitLab-Dialog, die Umfangsklärung vor PBI-Detailarbeit, Integrator und Befundwege sowie die Beauftragung von Requirements Designer und UI-Designer durch die Labels des RE (DEC-018, DEC-021). Die Vorgangsdefinition konkretisiert dies zur Erprobung.
 
 Offen bleiben insbesondere die spätere Abbildung von PBIs als GitLab-Tasks, die Auslösebefugnis für weitere Korrekturrunden, ein automatisierter Workerbetrieb und die konkrete Veröffentlichung nach DevOps. Das fachliche [Gesamtbild](fachliches-gesamtbild.md) und seine noch offenen Ausgestaltungsfragen werden durch zusätzliche Rollen nicht ersetzt.

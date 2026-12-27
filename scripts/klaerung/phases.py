@@ -4,12 +4,14 @@
     RE-Analyse             -> RE-Umfang-bestaetigt        Requirements Designer beginnt
     RE-Umfang-zur-Sichtung -> RE-Umfang-bestaetigt        Requirements Designer beginnt
     RE-Design              -> RE-Ausarbeitung-bestaetigt  Ausarbeitung wird gemergt
+    RE-UI-Design           -> RE-Ausarbeitung-bestaetigt  Prototyp wird gebaut oder der UI-Entwurf gemergt
 """
 from __future__ import annotations
 
-from factory_source.common import ACCEPTED, APPROVAL, ENTRY, PHASES, AccessError
+from factory_source.common import ACCEPTED, APPROVAL, ENTRY, PHASES, UI_DESIGN, AccessError
 
-NEXT = {None: ENTRY, 'RE-Analyse': APPROVAL, 'RE-Umfang-zur-Sichtung': APPROVAL, 'RE-Design': ACCEPTED}
+NEXT = {None: ENTRY, 'RE-Analyse': APPROVAL, 'RE-Umfang-zur-Sichtung': APPROVAL, 'RE-Design': ACCEPTED,
+        UI_DESIGN: ACCEPTED}
 
 
 def next_phase(phase):

@@ -17,7 +17,7 @@ Beispielaufträge sind „Nutze $plan-work für diesen neuen Umfang“, „Über
 
 ## Entwurfsrollen der Factory
 
-Der bisherige Designer heißt **Requirements Designer** und beschreibt die Anforderungen in PBIs und AK. Der zusätzliche [UI-Designer](ui-designer.md) gestaltet vollständige Bedienabläufe, Ansichten und Zustände. Beide sind getrennte, je Konzept ausdrücklich beauftragte Rollen. Die Definitionen in `requirement-factory.md` und der UI-Auftragsvorlage sind der Arbeitsrahmen; daraus entstehen keine automatisch laufenden Agenten. Für den UI-Designer wird im Fachrepository `ui-design/` mit Vorlagen- und Entwurfsbereich eingerichtet. Er erhält die zum Auftrag gehörenden vorhandenen Entwürfe und Fachgrundlagen; die streng begrenzte Kontextregel des Junior Engineers bleibt ausschließlich dessen Review vorbehalten.
+Der bisherige Designer heißt **Requirements Designer** und beschreibt die Anforderungen in PBIs und AK. Der zusätzliche [UI-Designer](ui-designer.md) gestaltet vollständige Bedienabläufe, Ansichten und Zustände. Beide sind getrennte Rollen; der RE startet sie mit `RE-Umfang-bestaetigt` (DEC-018) und, wenn das Feature ein UI braucht, mit `RE-Ausarbeitung-bestaetigt` ([DEC-021](decisions/DEC-021-ui-designer-startet-nach-annahme.md)). Für den UI-Designer wird im Fachrepository `ui-design/` mit Vorlagen- und Entwurfsbereich eingerichtet. Er erhält die zum Auftrag gehörenden vorhandenen Entwürfe und Fachgrundlagen; die streng begrenzte Kontextregel des Junior Engineers bleibt ausschließlich dessen Review vorbehalten.
 
 ## Eigener Initialisierungsskill
 

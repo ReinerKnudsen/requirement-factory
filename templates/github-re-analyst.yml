@@ -9,7 +9,10 @@
 # - Ein Kommentar des RE in RE-Design startet die Überarbeitung durch den Designer.
 # - Ein Mensch setzt RE-Ausarbeitung-bestaetigt: Der Dispatcher merged den Design-PR, die
 #   Ausarbeitung ist festgeschrieben, der Analyst gleicht das Konzept im Issue daran an.
-#   Merged der RE den Design-PR selbst, geschieht dasselbe.
+#   Merged der RE den Design-PR selbst, geschieht dasselbe. Braucht das Feature ein UI,
+#   beginnt danach der UI-Designer (DEC-021).
+# - Ein Kommentar des RE in RE-UI-Design startet die Überarbeitung des UI-Entwurfs. Setzt er
+#   dort RE-Ausarbeitung-bestaetigt, folgt auf die Skizzen der Prototyp; der Prototyp wird gemergt.
 # - Nach jedem Workerlauf prüft der zweite Job, ob der Integrator gebraucht wird: sofort nach
 #   Feature-übergreifender Arbeit, sonst nach drei fertigen Features (DEC-020). Seine
 #   Änderungshinweise sind Kommentare und starten den angesprochenen Worker im jeweiligen Issue.
@@ -44,7 +47,7 @@ jobs:
     # (in RE-Umfang-zur-Sichtung genügt jeder Kommentar eines Menschen),
     # Designer nur bei menschlichem RE-Umfang-bestaetigt als einziger Phase, Bot-Dialog
     # nur in RE-Design bei einer markierten Rückfrage oder Antwort des Bots; ein Kommentar
-    # eines Menschen in RE-Design startet die Überarbeitung durch den Designer. Bei einem
+    # eines Menschen in RE-Design startet die Überarbeitung durch den Designer, in RE-UI-Design die durch den UI-Designer. Bei einem
     # angenommenen Feature startet nur ein offener Änderungshinweis des Integrators etwas.
     # Der Bot schreibt mit einem eigenen Token, deshalb lösen seine Kommentare Workflows aus.
     if: >
@@ -56,12 +59,14 @@ jobs:
        (contains(github.event.issue.labels.*.name, 'RE-Analyse') ||
         contains(github.event.issue.labels.*.name, 'RE-Umfang-zur-Sichtung') ||
         contains(github.event.issue.labels.*.name, 'RE-Design') ||
+        contains(github.event.issue.labels.*.name, 'RE-UI-Design') ||
         contains(github.event.issue.labels.*.name, 'RE-Ausarbeitung-bestaetigt'))) ||
       (github.event_name == 'pull_request' && github.event.pull_request.merged &&
        github.event.pull_request.head.repo.full_name == github.repository &&
        contains(github.event.pull_request.head.ref, 're-design-'))
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Nach einer Annahme laufen bis zu vier Worker nacheinander, zuletzt der UI-Designer.
+    timeout-minutes: 120
     steps:
       - name: Fachrepo als Bot auschecken
         uses: actions/checkout@v5
@@ -117,7 +122,7 @@ jobs:
         env:
           # run: Erstanalyse, design: Designer nach Freigabe, accept: Ausarbeitung annehmen und mergen,
           # consult: Bot-Dialog und Hinweise des Integrators, answer: Fortsetzung
-          OPERATION: ${{ github.event_name == 'issues' && (github.event.label.name == 'RE-Eingang' && 'run' || (github.event.label.name == 'RE-Ausarbeitung-bestaetigt' && 'accept' || 'design')) || ((contains(github.event.issue.labels.*.name, 'RE-Design') || contains(github.event.issue.labels.*.name, 'RE-Ausarbeitung-bestaetigt')) && 'consult' || 'answer') }}
+          OPERATION: ${{ github.event_name == 'issues' && (github.event.label.name == 'RE-Eingang' && 'run' || (github.event.label.name == 'RE-Ausarbeitung-bestaetigt' && 'accept' || 'design')) || ((contains(github.event.issue.labels.*.name, 'RE-Design') || contains(github.event.issue.labels.*.name, 'RE-UI-Design') || contains(github.event.issue.labels.*.name, 'RE-Ausarbeitung-bestaetigt')) && 'consult' || 'answer') }}
           # Beim Merge eines Design-PR: Branch und Merge-Commit; der Dispatcher liest daraus das Issue.
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
@@ -150,7 +155,7 @@ jobs:
         env:
           # run: Erstanalyse, design: Designer nach Freigabe, accept: Ausarbeitung annehmen und mergen,
           # consult: Bot-Dialog und Hinweise des Integrators, answer: Fortsetzung
-          OPERATION: ${{ github.event_name == 'issues' && (github.event.label.name == 'RE-Eingang' && 'run' || (github.event.label.name == 'RE-Ausarbeitung-bestaetigt' && 'accept' || 'design')) || ((contains(github.event.issue.labels.*.name, 'RE-Design') || contains(github.event.issue.labels.*.name, 'RE-Ausarbeitung-bestaetigt')) && 'consult' || 'answer') }}
+          OPERATION: ${{ github.event_name == 'issues' && (github.event.label.name == 'RE-Eingang' && 'run' || (github.event.label.name == 'RE-Ausarbeitung-bestaetigt' && 'accept' || 'design')) || ((contains(github.event.issue.labels.*.name, 'RE-Design') || contains(github.event.issue.labels.*.name, 'RE-UI-Design') || contains(github.event.issue.labels.*.name, 'RE-Ausarbeitung-bestaetigt')) && 'consult' || 'answer') }}
           # Beim Merge eines Design-PR: Branch und Merge-Commit; der Dispatcher liest daraus das Issue.
           HEAD_REF: ${{ github.event.pull_request.head.ref }}
           MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}

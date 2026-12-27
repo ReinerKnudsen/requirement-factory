@@ -6,7 +6,7 @@ Für Fachprojekte mit Linear statt GitLab gilt derselbe Ablauf; Abweichungen in 
 
 ## Lokaler Starter: ohne Server und ohne CI
 
-[factory_dispatch.py](scripts/factory_dispatch.py) läuft mit `watch` auf dem Rechner eines RE und fragt die Quelle alle 30 Sekunden über ausgehendes HTTPS ab. Er startet dieselben Schritte wie GitHub Actions: Erstanalyse, Fortsetzung nach Antworten, Requirements Designer, Bot-Dialog, Annahme mit Merge, Konzeptabgleich, Junior Engineer und auf Wunsch den Integrator. Gemeinsamer Stand ist immer die Quelle (zum Beispiel GitLab), auf dem Rechner läuft nur die KI.
+[factory_dispatch.py](scripts/factory_dispatch.py) läuft mit `watch` auf dem Rechner eines RE und fragt die Quelle alle 30 Sekunden über ausgehendes HTTPS ab. Er startet dieselben Schritte wie GitHub Actions: Erstanalyse, Fortsetzung nach Antworten, Requirements Designer, Bot-Dialog, Annahme mit Merge, Konzeptabgleich, Junior Engineer, UI-Designer und auf Wunsch den Integrator. Gemeinsamer Stand ist immer die Quelle (zum Beispiel GitLab), auf dem Rechner läuft nur die KI.
 
 ```sh
 python3 scripts/factory_dispatch.py --project-root /pfad/zum/fachprojekt watch
@@ -39,6 +39,7 @@ Der Starter liest den nächsten Schritt aus dem Zustand des Issues, nicht aus Er
 | Starter beendet, Terminal geschlossen oder Rechner ausgefallen, während ein Worker lief | Der Lauf wird im selben Worktree fortgesetzt. Der Worker prüft zuerst, was schon erledigt ist. |
 | Worker fehlgeschlagen (zum Beispiel Netz oder Kontingent) | Neuer Versuch nach 10 Minuten, höchstens drei. Ein Neustart des Starters gibt drei neue Versuche. Andere Features laufen weiter. |
 | Merge der Ausarbeitung abgelehnt | Das Feature steht wieder auf `RE-Design`, der Grund steht als Kommentar im Issue. Danach `RE-Ausarbeitung-bestaetigt` neu setzen. |
+| Merge des UI-Entwurfs abgelehnt | Ebenso, das Feature steht dann wieder auf `RE-UI-Design`. |
 | Zwei RE-Phasenlabels zugleich | Kein geratener Übergang, außer ein RE-Label löst die vorige Phase ab (zum Beispiel `RE-Umfang-bestaetigt` neben `RE-Analyse`). |
 | Vom Bot selbst gesetztes Startlabel | Kein Start. |
 
@@ -194,7 +195,28 @@ Designer und Bot-Dialog:
 5. Ist der RE einverstanden, setzt er `RE-Ausarbeitung-bestaetigt` (Entscheidung RE, 22. Dezember 2026). `--issue <Nummer> accept` legt den PR an, falls er fehlt, setzt die Phase `RE-Ausarbeitung-bestaetigt`, merged den PR und startet den Konzeptabgleich des Analysten (Modus `concept-sync`). Scheitert der Merge, steht das Issue wieder auf `RE-Design`. Damit ist die Ausarbeitung festgeschrieben. Setzt der RE das Label, während der Designer noch arbeitet, wartet die Annahme auf dessen Ende. Der Abschlusskommentar des Designers kann diesen wartenden Lauf verdrängen (siehe Grenze oben); dann holt der Lauf des Kommentars die Annahme nach. Sie gilt für den Stand, mit dem der Designer fertig geworden ist. Ein offener Änderungshinweis des Integrators wird vorher bearbeitet. Richtet er sich an den Designer, geht das Feature zurück auf `RE-Design`, und der RE nimmt danach neu an.
 6. Merged der RE den PR selbst, gilt das ebenso. Das Merge-Ereignis (`pull_request` geschlossen und gemergt, Branch `<engine>/re-design-<Nummer>-…`) startet `factory_dispatch.py --branch <Branch> --event <Merge-Commit> merged`. Steht das Issue noch auf `RE-Design` (Merge von Hand), setzt der Dispatcher `RE-Ausarbeitung-bestaetigt`, und der Analyst gleicht das Konzept im Issue an die Entscheidungen des RE und die gemergten PBIs an und meldet in einem Kommentar, was er geändert hat. Ein Widerspruch ohne Entscheidung des RE wird zur Frage mit F-ID und setzt `RE-Analyse`.
 7. Nach dem Konzeptabgleich kommen die Fachmodelle auf Main (Entscheidung RE, 26. Dezember 2026): Der Analyst führt Main und seinen Branch zusammen, der Dispatcher legt einen PR an und merged ihn selbst. Er tut das nur, wenn der Branch ausschließlich Fachmodelle und deren Fundstellen in `factory.md` ändert. Sonst, oder wenn der Merge scheitert, steht der Grund als Kommentar im Issue, und der nächste Konzeptabgleich holt den Stand nach.
-8. Danach liest der [Junior Engineer](junior-review.md#automatischer-ablauf) das angenommene Feature. Schritte 5 bis 8 laufen in einem Workflow-Lauf; am Workflow ändert sich nichts. Hat der Analyst beim Abgleich eine Frage gestellt, entfallen Schritt 7 und 8 bis zur nächsten Annahme.
+8. Danach liest der [Junior Engineer](junior-review.md#automatischer-ablauf) das angenommene Feature. Schritte 5 bis 9 laufen in einem Workflow-Lauf. Hat der Analyst beim Abgleich eine Frage gestellt, entfallen Schritt 7 bis 9 bis zur nächsten Annahme.
+9. Zuletzt beginnt der [UI-Designer](#ui-designer-nach-der-annahme), wenn die Ausarbeitung ein UI verlangt.
+
+### UI-Designer nach der Annahme
+
+Ausgangspunkt ist die Zeile „UI: …“ in der README der angenommenen PBIs ([DEC-021](decisions/DEC-021-ui-designer-startet-nach-annahme.md)). Der Starter liest sie auf Main und beginnt nur bei „UI: nötig“ und nur, wenn kein angenommener Entwurf auf dem Stand dieser PBIs beruht.
+
+| Ereignis | Was der Dispatcher tut |
+| --- | --- |
+| Ausarbeitung angenommen, UI nötig | Setzt `RE-UI-Design` und startet den UI-Designer auf dem Branch `<engine>/re-ui-<Nummer>-…` mit eigenem PR (`ui-design`). |
+| Kommentar des RE in `RE-UI-Design` | Startet die Überarbeitung (`ui-review`). |
+| `RE-Ausarbeitung-bestaetigt`, es gibt nur Ablauf und Skizzen | Startet den UI-Designer für den Prototyp (`ui-review`). |
+| `RE-Ausarbeitung-bestaetigt`, der Prototyp liegt vor | Merged den Entwurf, wenn der Branch nur Dateien unter `ui-design/` ändert, und vermerkt „UI-Entwurf angenommen“. |
+| Der angenommene Entwurf enthält `folgen.md` | Startet den Requirements Designer (`design-ui`); das Feature steht wieder auf `RE-Design`, und der RE nimmt es erneut an. |
+
+Beispiel: Der Prototyp zeigt, dass ein Datum auch ohne Punkte getippt werden darf. Das AK verlangt Punkte. Der UI-Designer schreibt die Abweichung in `folgen.md` und nennt sie im Kommentar. Mit der Annahme gilt sie als entschieden, und der Requirements Designer ändert das AK.
+
+Eine Annahme, die der RE vor dem neuesten Stand des Entwurfs gesetzt hat, zählt nicht für diesen Stand: Das Feature bleibt in `RE-UI-Design`, und ein Kommentar erklärt es.
+
+Ältere Ausarbeitungen haben keine UI-Zeile, bei ihnen startet nichts. Soll es doch ein UI geben, `RE-Design` setzen und das als Kommentar schreiben.
+
+Bestehende Fachprojekte brauchen neben dem Factory-Update die neue Fassung von `.github/workflows/re-analyst.yml`, sonst starten Kommentare in `RE-UI-Design` nichts. Das neue Label entsteht mit dem Befehl `labels` des Bothelfers; auf GitHub und GitLab sonst beim ersten Setzen.
 
 Unterschiede zu `watch`:
 
@@ -209,7 +231,7 @@ Der Integrator koordiniert Änderungen, die über ein Feature hinausgehen ([DEC-
 
 | Anlass | Woran der Dispatcher ihn erkennt |
 | --- | --- |
-| Feature-übergreifende Arbeit | Zeile `Betrifft auch: #<Nummer>` im Kommentar eines Workers, sobald das Feature in `RE-Design` oder `RE-Ausarbeitung-bestaetigt` steht |
+| Feature-übergreifende Arbeit | Zeile `Betrifft auch: #<Nummer>` im Kommentar eines Workers, sobald das Feature in `RE-Design`, `RE-UI-Design` oder `RE-Ausarbeitung-bestaetigt` steht |
 | Nacharbeit abgeschlossen | Ein Hinweis des Integrators ist beantwortet und das Feature ist (wieder) angenommen |
 | Mehrere fertige Features | Drei angenommene Features mit Arbeit nach dem letzten Vermerk des Integrators |
 

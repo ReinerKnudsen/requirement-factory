@@ -15,7 +15,9 @@ ENTRY = 'RE-Eingang'
 APPROVAL = 'RE-Umfang-bestaetigt'
 # Set by a person on a finished elaboration: it is merged and fixed (decision RE, 22.12.2026).
 ACCEPTED = 'RE-Ausarbeitung-bestaetigt'
-PHASES = ('RE-Eingang', 'RE-Analyse', 'RE-Umfang-zur-Sichtung', 'RE-Umfang-bestaetigt', 'RE-Design', ACCEPTED, 'RE-QS')
+# The UI-Designer works on the accepted feature (DEC-021); accepting his draft leads back to ACCEPTED.
+UI_DESIGN = 'RE-UI-Design'
+PHASES = ('RE-Eingang', 'RE-Analyse', 'RE-Umfang-zur-Sichtung', 'RE-Umfang-bestaetigt', 'RE-Design', ACCEPTED, UI_DESIGN, 'RE-QS')
 # Colour (hex, no '#') and description for newly created phase labels; existing labels stay as they are.
 PHASE_LABELS = {
     'RE-Eingang': ('6B7280', 'Featureidee aufgenommen'),
@@ -24,6 +26,7 @@ PHASE_LABELS = {
     'RE-Umfang-bestaetigt': ('15803D', 'RE gibt das geklärte Feature zur Ausarbeitung frei'),
     'RE-Design': ('7C3AED', 'Requirements Designer arbeitet PBIs und AK aus'),
     ACCEPTED: ('0F766E', 'RE nimmt die Ausarbeitung an; sie wird gemergt und festgeschrieben'),
+    UI_DESIGN: ('DB2777', 'UI-Designer entwirft die Oberfläche; Annahme mit ' + ACCEPTED),
     'RE-QS': ('0891B2', 'Konsistenzprüfung durch Integrator'),
 }
 
@@ -31,7 +34,7 @@ PHASE_LABELS = {
 # Phases a person may leave on the issue when approving it: the approval replaces them
 # (on GitHub and GitLab labels are not exclusive, so a forgotten old label must not block).
 REPLACED_BY_APPROVAL = frozenset({'RE-Analyse', 'RE-Umfang-zur-Sichtung'})
-REPLACED_BY_ACCEPTANCE = frozenset({'RE-Design'})
+REPLACED_BY_ACCEPTANCE = frozenset({'RE-Design', UI_DESIGN})
 
 
 def sole_phase(labels, label):
