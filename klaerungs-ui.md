@@ -39,7 +39,7 @@ Die Trennung ist nötig, weil der Assistent nur auf Beiträge von Menschen reagi
 - **Links oben:** die aktuelle Runde und alles, was aus früheren Runden noch offen ist. Ältere Beiträge sind eingeklappt, ebenso die Arbeit der Assistenten untereinander (siehe [unten](#was-eingeklappt-ist)).
 - **Links unten:** das Antwortfeld mit allen offenen Kennungen. Ein Klick auf eine Kennung springt an ihre Zeile; steht der Cursor in einer Zeile, zeigt der obere Bereich die Frage dazu. Die Trennlinie lässt sich verschieben.
 - **Rechts, Tab „Konzept“:** Anliegen, aktueller Entwurf des Analysten und am Ende alle Annahmen mit Status.
-- **Rechts, Tab „PBIs“:** die PBIs mit ihren AK, danach die übrigen Dateien der Ablage. Die rechte Seite ist einklappbar.
+- **Rechts, Tab „PBIs“:** die PBIs zum Aufklappen, danach die übrigen Dateien der Ablage. In einem PBI sind „Ergebnis und Nutzen“ und „Akzeptanzkriterien“ offen, alle anderen Abschnitte öffnest du bei Bedarf (Entscheidung RE, 27. Dezember 2026). Die rechte Seite ist einklappbar.
 - **Rechts, Tab „Offen“:** alles Offene, getrennt nach „Wartet auf deine Antwort“, „Musst du noch klären“ und „Erledigen die Assistenten“.
 
 Gelb bedeutet überall: noch ohne Antwort.
