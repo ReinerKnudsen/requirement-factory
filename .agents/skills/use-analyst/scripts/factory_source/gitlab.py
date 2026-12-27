@@ -239,6 +239,16 @@ class GitLabConnector(Connector):
                 raise AccessError(MERGE_OBSTACLES.get(status, f'GitLab meldet den Merge Request als nicht mergebar ({status}).'))
             time.sleep(MERGE_PAUSE)
 
+    def may_merge(self):
+        """Whether GitLab lets this account merge into the default branch."""
+        branch = self.call('GET', self.prefix + 'repository/branches/' + quote(self.project['default_branch'], safe=''))
+        # can_push is true for whoever may push here; developers_can_merge opens the merge for the role Developer.
+        return bool(branch.get('can_push') or branch.get('developers_can_merge') or not branch.get('protected'))
+
+    def missing_labels(self):
+        existing = {label.get('name') for label in self.pages(self.prefix + 'labels')}
+        return [name for name in PHASE_LABELS if name not in existing]
+
     def setup_labels(self):
         """Create the missing phase labels of the repository; existing ones keep colour and text."""
         existing = {label.get('name') for label in self.pages(self.prefix + 'labels')}

@@ -530,7 +530,12 @@ TITLES={'analyse':'analysieren','answer':'fortsetzen','consult':'Rückfrage des 
         'concept-change':'Konzept nach Hinweis des Integrators prüfen','design-change':'Ausarbeitung nach Hinweis des Integrators anpassen'}
 
 
-def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None):
+def worker_hosts(bot,root):
+    remote=subprocess.check_output(['git','-C',str(root),'remote','get-url','origin'],text=True).strip()
+    return engines.hosts_of(bot.project['web_url'],remote)
+
+
+def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=()):
     """Run one engine process until it ends; `begin` is called once the process exists, before it gets the prompt."""
     stop=threading.Event()
     def pulse():
@@ -543,10 +548,11 @@ def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None):
         with log.open('wb') as output:
             if os.name=='posix':os.chmod(log,0o600)
             factory=Path(__file__).resolve().parents[1]
-            process=start_process(command or engines.command(engine,folder,extra_dirs=[factory]),cwd=str(folder),
+            process=start_process(command or engines.command(engine,folder,[factory],hosts),cwd=str(folder),
                                   stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,
                                   env=engines.environment(os.environ))
             begin()
+            if engine=='codex' and command is None:prompt+=CODEX_NOTE
             thread=threading.Thread(target=pulse,daemon=True);thread.start()
             process.communicate(prompt.encode())
         if process.returncode:
@@ -586,6 +592,12 @@ def current_base(bot,root):
     if not branch or branch.startswith('-'):raise ValueError('Default-Branch nicht verfügbar.')
     subprocess.run(['git','-C',str(root),'fetch','origin',branch],check=True,capture_output=True)
     return branch,subprocess.check_output(['git','-C',str(root),'rev-parse','--verify',f'origin/{branch}^{{commit}}'],text=True).strip()
+
+
+# Codex runs without the person's git login (factory_engine.codex_access); the dispatcher does what needs it.
+CODEX_NOTE='''
+Git in dieser Umgebung: Committen kannst du selbst. Main und die Branches der Quelle sind frisch geholt (origin/…). Scheitert git fetch oder git push an der Anmeldung, ist das kein Hindernis und kein Fehler deiner Arbeit: Arbeite mit dem geholten Stand weiter und committe alles. Der Dispatcher überträgt deinen Branch nach dem Lauf.
+'''
 
 
 RESUME_NOTE='''
@@ -674,7 +686,7 @@ def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_co
         def begin():
             if start_phase:bot.phase(iid,start_phase,current.get('updated_at'))
             activity.change(path,run_id,'running');mark('running')
-        run_worker(path,run_id,role,engine,folder,prompt,log,begin)
+        run_worker(path,run_id,role,engine,folder,prompt,log,begin,hosts=worker_hosts(bot,root))
         if branches=='designer':
             request=design_change_request(bot,iid,current,folder,branch) or request
             if request:print(f'Ausarbeitung von Issue #{iid}: {request}')
@@ -745,7 +757,8 @@ def launch_integrator(path,bot,reason,sources,root,helper,worktrees,credential_r
         prompt=integrator.prompt(bot,reason,sources,run_id,folder,helper,access_arguments(bot,root,credential_root,from_config))
         with activity.database(path) as con:
             con.execute('UPDATE runs SET workspace=?,input_ref=? WHERE id=?',(str(folder),f'{reason}; {numbers}; Main {base}',run_id))
-        run_worker(path,run_id,integrator.ROLE,engine,folder,prompt,log,lambda:activity.change(path,run_id,'running'))
+        run_worker(path,run_id,integrator.ROLE,engine,folder,prompt,log,lambda:activity.change(path,run_id,'running'),
+                   hosts=worker_hosts(bot,root))
         # Without a note the same work would start the next run again.
         for source in integrator.missing_notes(bot,sources,seen):
             bot.write(source.iid,'comment',f'{CHECK_NOTE}\nDer Lauf ist beendet, der Integrator hat zu diesem Feature aber kein Ergebnis festgehalten. (Vom Dispatcher vermerkt.)')

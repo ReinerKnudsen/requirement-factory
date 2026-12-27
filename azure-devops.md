@@ -46,3 +46,12 @@ Fachliche Grundlagen, Questions, Reviewstand und die Liste gelieferter Vorleistu
 Das Skript arbeitet mit festen Regeln und ohne KI. Kann es eine Angabe nicht ersetzen, bricht es ab und nennt alle Fundstellen. Eine halb bereinigte Fassung entsteht nicht.
 
 Nach dem Anlegen führt Azure DevOps für die Umsetzung. Fachliche Änderungen beginnen weiter im Feature-Issue; danach wird die Fassung neu ausgegeben und der RE überträgt die geänderten Felder.
+
+## MCP nur in der eigenen Sitzung
+
+Worker lesen nie aus DevOps. Steht die Anbindung in der normalen Codex-Konfiguration, wäre sie aber auch für jeden Worker offen. Sie gehört deshalb in ein eigenes Codex-Profil: Der Abschnitt `[mcp_servers.…]` wandert aus `~/.codex/config.toml` in die Datei `~/.codex/devops.config.toml`. Danach gilt:
+
+- `codex -p devops` startet eine Sitzung mit DevOps.
+- `codex` und der Starter kennen DevOps nicht.
+
+Ob noch eine Anbindung für Worker offen ist, zeigt `factory_check.py` ([Einrichtung prüfen](label-automatisierung.md#einrichtung-prüfen)).

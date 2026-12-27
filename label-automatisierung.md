@@ -56,7 +56,7 @@ Die Triggerprüfung nutzt die von GitLab gelieferten [Labelereignisse](https://d
 
 ## Ausführung und Grenzen
 
-Der Starter reserviert den Auftrag dauerhaft im gemeinsamen lokalen Git-Journal und erstellt einen eigenen `<engine>/re-feature-…`-Branch (`codex/…` oder `claude/…`, siehe [KI-Engine](#ki-engine-claude-oder-codex)) und Worktree vom frisch abgerufenen Main. Er startet einen neuen `codex exec --approve-for-me`-Prozess mit begrenztem Analystenauftrag und ohne Umgehung von Berechtigungsprüfungen. Die lokale Codex-Anmeldung und die erforderlichen Projektzugriffe müssen vorhanden sein. Der Analystenlauf startet weder Junior noch Requirements Designer.
+Der Starter reserviert den Auftrag dauerhaft im gemeinsamen lokalen Git-Journal und erstellt einen eigenen `<engine>/re-feature-…`-Branch (`codex/…` oder `claude/…`, siehe [KI-Engine](#ki-engine-claude-oder-codex)) und Worktree vom frisch abgerufenen Main. Er startet einen neuen `codex exec`-Prozess mit begrenztem Analystenauftrag und festen [Rechten](#was-ein-codex-worker-darf). Die lokale Codex-Anmeldung und die erforderlichen Projektzugriffe müssen vorhanden sein. Der Analystenlauf startet weder Junior noch Requirements Designer.
 
 Der Analyst liest Issue und Projektgrundlagen selbst über den erlaubten Botzugang, setzt bei Beginn `RE-Analyse` und pflegt andere Labels nur entsprechend den bestehenden Regeln. Ein Label zur Umfangsbestätigung erfordert den belegten menschlichen Bestätigungsstand. Kein Elternprozess leitet diese fachlichen Übergänge allein aus einem Exitcode ab. Ein Modellaufruf verursacht die reguläre Nutzung des vorhandenen Codex-Zugangs.
 
@@ -99,13 +99,38 @@ Welche KI den Analysten ausführt, legt jedes Fachprojekt in `factory-source.jso
 
 | | Codex | Claude |
 | --- | --- | --- |
-| Aufruf | `codex exec --approve-for-me --cd <worktree> --json -` | `claude -p --output-format stream-json --verbose --permission-mode acceptEdits --allowedTools "Bash(python3:*)" "Bash(git:*)" --add-dir <factory>` |
-| Rechte | Codex-Sandbox wie bisher | Dateiänderungen im Worktree; Shell nur für Bothelfer (`python3`) und `git`; alles andere wird abgelehnt, weil niemand zustimmen kann |
+| Aufruf | `codex exec` mit den Einstellungen aus [factory_engine.py](scripts/factory_engine.py) (`codex_access`) | `claude -p --output-format stream-json --verbose --permission-mode acceptEdits --allowedTools "Bash(python3:*)" "Bash(git:*)" --add-dir <factory>` |
+| Rechte | Codex-Sandbox mit eigenem Rechteprofil, siehe [Was ein Codex-Worker darf](#was-ein-codex-worker-darf) | Dateiänderungen im Worktree; Shell nur für Bothelfer (`python3`) und `git`; alles andere wird abgelehnt, weil niemand zustimmen kann |
 | Anmeldung lokal | vorhandene Codex-Anmeldung | vorhandene Claude-Code-Anmeldung |
 | Anmeldung in GitHub Actions | Secret `CODEX_API_KEY` | Secret `ANTHROPIC_API_KEY` (nach Verbrauch abgerechnet) oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` (über das eigene Abo) |
 | Branch | `codex/re-feature-…` | `claude/re-feature-…` |
 
 Prompt und Regeln sind für beide gleich. Der Prompt nennt den Pfad zur Anleitung von `use-analyst`, damit keine Engine einen installierten Skill braucht.
+
+### Was ein Codex-Worker darf
+
+Ohne eigene Einstellungen hat ein Codex-Worker kein Netz und darf nicht committen. Der Starter gibt ihm deshalb bei jedem Aufruf ein eigenes Rechteprofil mit. Die persönliche Codex-Konfiguration bleibt unverändert.
+
+| Bereich | Regel |
+| --- | --- |
+| Dateien | Schreiben nur im eigenen Worktree, im `.git`-Ordner des Fachprojekts und in temporären Ordnern. Git-Hooks und Git-Konfiguration bleiben gesperrt, weil sie später Programme außerhalb der Sandbox starten könnten. |
+| Netz | Nur der Server der Quelle und des Git-Repositorys, zum Beispiel `gitlab.example.org`. Keine Websuche. So gelangen Kundeninformationen nicht an andere Server. |
+| Rückfragen nach mehr Rechten | Keine (`approval_policy="never"`). Was nicht erlaubt ist, scheitert. |
+| Pushen | Klappt die Git-Anmeldung in der Sandbox nicht, committet der Worker nur. Der Starter überträgt den Branch. |
+
+Das Modell selbst läuft bei OpenAI und bekommt alles, was der Worker liest. Das Profil begrenzt nur, wohin die Befehle des Workers sonst noch gelangen. Nicht begrenzt sind MCP-Anbindungen aus der persönlichen Codex-Konfiguration; siehe [azure-devops.md](azure-devops.md#mcp-nur-in-der-eigenen-sitzung).
+
+Geprüft am 27. Dezember 2026 mit Codex 0.180.0 unter Linux und einem simulierten Modell. Unter macOS nutzt Codex eine andere Sandbox-Technik; dort zeigt der Prüfbefehl, ob es klappt.
+
+### Einrichtung prüfen
+
+Im Ordner des Fachprojekts ausführen. Der Prüfbefehl startet keine KI und ändert in der Quelle nichts:
+
+```sh
+python3 ../requirement-factory/scripts/factory_check.py
+```
+
+Er prüft Python, Projektzuordnung, Git, KI-Anmeldung, Projektbot samt Merge-Recht, Phasenlabels, den persönlichen Zugang und die Grenzen der Worker. Jede Zeile mit `FEHLT` sagt, was zu tun ist.
 
 ## Requirements Designer nach Freigabe
 

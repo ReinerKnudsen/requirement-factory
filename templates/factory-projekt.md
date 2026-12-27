@@ -17,7 +17,7 @@ nicht eine Kopie der Factory-Rollen. Bestehende führende Fundstellen verwenden.
 | Analysten-Session / technische Identität | <Session-Zuordnung und tatsächlicher GitLab-Verfasser> |
 | Quellenanbindung | factory-source.json (Connector, URL, Name der Tokenvariable); Token lokal in .env.analyst; keine Geheimnisse in dieser Datei |
 | Analystenaufruf | Skill use-analyst aus der lokalen Skillbereitstellung mit analyst_source.py; persönliche Anmeldungen bleiben getrennt |
-| Aktueller Startmodus | Ausdrücklicher manueller Start; weitere Antworten nach beauftragter Wiederaufnahme |
+| Aktueller Startmodus | GitHub Actions, wenn der Workflow re-analyst.yml vorhanden ist; sonst der lokale Starter (`factory_dispatch.py watch`) auf dem Rechner des zugewiesenen RE |
 | Gesamtschau | ein |
 | UI-Design-Arbeitsverzeichnis | ui-design/ |
 
@@ -50,7 +50,7 @@ Vor dem ersten Lauf sind für die tatsächlichen RE- und Analystenzugänge zu pr
 - Eindeutige Kennzeichnung von Assistentenbeiträgen und benutzter technischer Identität.
 - Issue-Abonnement und eine erfolgreich zugestellte Benachrichtigung.
 
-Ein Labelwechsel oder neuer Kommentar startet in diesem manuellen Modus keinen Worker. Die Session muss zum Lesen und Bearbeiten neuer Antworten ausdrücklich wiederaufgenommen werden. Ein kontinuierlicher Empfang wird nicht unterstellt.
+Labelwechsel und Antworten lösen nur dann einen Worker aus, wenn GitHub Actions eingerichtet ist oder der lokale Starter läuft. Sonst muss eine Session ausdrücklich beauftragt werden.
 
 ## Getrennte Entwurfsaufträge
 
