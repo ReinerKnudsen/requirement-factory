@@ -82,7 +82,7 @@ class WatchTests(unittest.TestCase):
 
     def starter(self,work,person='anna',integrate=None):
         """`work(folder,prompt)` plays the AI; it returns the exit code."""
-        def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None):
+        def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=()):
             begin();self.prompts.append((role,prompt))
             if work(Path(folder),prompt):raise ValueError('Prozess fehlgeschlagen')
         patcher=patch.object(d,'run_worker',side_effect=run_worker);patcher.start();self.addCleanup(patcher.stop)
@@ -156,7 +156,7 @@ class WatchTests(unittest.TestCase):
         self.source.add(1);self.source.label(1,'RE-Umfang-bestaetigt')
         starter=self.starter(lambda *_:0)
         with patch.object(d,'close_failed_run'),patch.object(w,'end'):  # nothing was written down any more
-            with patch.object(d,'run_worker',side_effect=lambda p,run_id,r,e,f,pr,log,begin,c=None:begin() or (_ for _ in ()).throw(KeyboardInterrupt)):
+            with patch.object(d,'run_worker',side_effect=lambda p,run_id,r,e,f,pr,log,begin,c=None,hosts=():begin() or (_ for _ in ()).throw(KeyboardInterrupt)):
                 with self.assertRaises(KeyboardInterrupt):starter.round()
         self.assertEqual(d.activity.snapshot(self.path)['runs'][0]['status'],'running')
         d.close_cut_off_runs(self.path)

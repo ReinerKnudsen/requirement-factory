@@ -82,7 +82,7 @@ Für alle Issue-Zugriffe als Analyst den Helfer verwenden; kein gewöhnlicher Co
 - `comments <iid> --page <n>`: Kommentare lesen; bei `may_have_more` die nächste Seite prüfen.
 - `comment <iid> --body-file <textdatei>`: beauftragten Kommentar unter der geprüften Botidentität senden.
 - `describe <iid> --body-file <textdatei> --expected-version <gelesener-stand>`: ganze Beschreibung nach erneuter Standprüfung ersetzen; nur in Ausnahmefällen, sonst `draft`. Der Client-Vergleich ist keine atomare Serversperre; Schreibsession pro Issue koordinieren.
-- `phase <iid> <RE-Phase> --expected-version <gelesener-stand>`: genau eines der sechs Phasenlabels setzen und andere RE-Phasen entfernen; sonstige Labels erhalten. Das setzt keine Worker in Gang und prüft keine fachliche Freigabe.
+- `phase <iid> <RE-Phase> --expected-version <gelesener-stand>`: genau eines der Phasenlabels setzen und andere RE-Phasen entfernen; sonstige Labels erhalten. Das setzt keine Worker in Gang und prüft keine fachliche Freigabe.
 - `labels <iid> --add <name> --remove <name>`: nur beauftragte Phasenwechsel; andere Labels erhalten.
 
 Die Textdateien liegen im Fachprojekt oder dessen erlaubtem temporärem Bereich und enthalten keine Zugangsdaten. Ein Kommentar darf nicht das Token enthalten; der Helfer verweigert solche Beiträge. Er verwaltet keine Benutzer, Tokens, Repository-Dateien oder Merge Requests.

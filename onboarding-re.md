@@ -122,7 +122,18 @@ In Codex den **Fachprojekt-Checkout** als Arbeitsbereich öffnen und sagen:
 
 Die Session verwendet den installierten Helfer. Erwartet werden ein Projektbot dieses Fachprojekts und bestätigter Lesezugriff. Eine erfolgreiche Prüfung ist noch kein Nachweis eines veröffentlichten Kommentars. Bei Fehlern gibt es keinen automatischen Rückfall auf die persönliche Identität.
 
-## 7. Einen echten gemeinsamen Durchlauf machen
+## 7. Einrichtung prüfen und Starter verwenden
+
+Im Ordner des Fachprojekts, wenn beide Checkouts nebeneinander liegen (unter Windows `py -3` statt `python3`):
+
+```bash
+python3 ../requirement-factory/scripts/factory_check.py
+python3 ../requirement-factory/scripts/factory_dispatch.py --project-root . watch
+```
+
+Der erste Befehl nennt alles, was noch fehlt. Der zweite lässt die Worker für die eigenen Issues laufen, siehe [Lokaler Starter](label-automatisierung.md#lokaler-starter-ohne-server-und-ohne-ci). Läuft er, entfallen die ausdrücklichen Aufträge an die Session im nächsten Abschnitt.
+
+## 8. Einen echten gemeinsamen Durchlauf machen
 
 1. Beide REs öffnen dasselbe geeignete Feature-Issue und abonnieren es. Klären, welche Analysten-Session dieses Issue gerade schreibend bearbeitet.
 2. Der neue RE beauftragt in seiner Session:
@@ -133,11 +144,11 @@ Die Session verwendet den installierten Helfer. Erwartet werden ein Projektbot d
    > Verarbeite mit $use-analyst die vorhandenen Antworten in <ISSUE-URL> und führe die Fragerunde fort. Noch nicht beantwortete Fragen bleiben offen.
 6. Prüfen: Antworten übernommen, gemeinsamer Entwurf aktualisiert, Gesamtschau gemäß Arbeitsoption, offene Fragen sichtbar. Ein Kommentar „Factory: weiter“ im Issue löst aktuell noch keinen eigenständigen Lauf aus.
 
-## 8. Onboarding abschließen
+## 9. Onboarding abschließen
 
 Der Arbeitsplatz ist einsatzbereit, wenn persönliche Zugriffe, lokale Skillinstallation, ignorierte Zugangsdatei, Botprüfung und ein echter gemeinsamer Frage-/Antwortrundlauf funktioniert haben. Nur Softwareinstallation oder ein erfolgreiches `check` genügen nicht für diese Aussage.
 
-Bei Übergabe eines Features liest die neue Session den aktuellen GitLab- und Modellstand. Private Chatverläufe oder das Gedächtnis der bisherigen Session sind keine Voraussetzung. Die vorläufige Zuständigkeit für Factory-Updates bleibt bestehen. Automatischer Workerbetrieb, zusätzliche Rollen und Implementierung sind nicht Teil dieses Onboardings.
+Bei Übergabe eines Features liest die neue Session den aktuellen GitLab- und Modellstand. Private Chatverläufe oder das Gedächtnis der bisherigen Session sind keine Voraussetzung. Die vorläufige Zuständigkeit für Factory-Updates bleibt bestehen. Zusätzliche Rollen und Implementierung sind nicht Teil dieses Onboardings.
 
 Visualisierungsprüfung: Die nummerierte Anleitung und die betriebssystemspezifischen Abschnitte machen Zuständigkeiten und Reihenfolge sichtbar. Die Beziehung zwischen Factory, Projekt und Session ist bereits in [requirement-factory.md](requirement-factory.md) dargestellt; eine weitere Grafik würde sie duplizieren.
 

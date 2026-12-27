@@ -1,6 +1,9 @@
 """Engine choice: the only place where Claude and Codex differ."""
 from pathlib import Path
+import subprocess
 import sys
+import tempfile
+import tomllib
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'scripts'))
@@ -8,8 +11,26 @@ import factory_engine as e
 
 
 class EngineTests(unittest.TestCase):
-    def test_codex_command_is_unchanged(self):
-        self.assertEqual(e.command('codex',Path('/w')),['codex','exec','--approve-for-me','--cd','/w','--json','-'])
+    def test_codex_worker_may_commit_and_reach_only_its_servers(self):
+        with tempfile.TemporaryDirectory() as temp:
+            main,tree=Path(temp).resolve()/'main',Path(temp).resolve()/'tree'
+            def git(*args):subprocess.run(['git','-C',str(main),'-c','user.name=T','-c','user.email=t@example.test',*args],check=True,capture_output=True)
+            main.mkdir();git('init','-q');git('commit','-q','--allow-empty','-m','x');git('worktree','add','-q',str(tree))
+            args=e.command('codex',tree,hosts=['gitlab.example.test'])
+        self.assertEqual(args[:2],['codex','exec'])
+        self.assertEqual(args[-4:],['--cd',str(tree),'--json','-'])
+        settings=tomllib.loads('\n'.join(args[i+1] for i,a in enumerate(args) if a=='-c'))
+        self.assertEqual((settings['approval_policy'],settings['web_search']),('never','disabled'))
+        profile=settings['permissions']['factory']
+        self.assertEqual(profile['network']['domains'],{'gitlab.example.test':'allow'})
+        shared=main/'.git';own=shared/'worktrees/tree'
+        self.assertEqual(profile['filesystem'],{str(shared):'write',str(own):'write',str(shared/'hooks'):'read',str(shared/'config'):'read',
+                                                str(own/'commondir'):'read',str(own/'gitdir'):'read'})
+
+    def test_hosts_include_the_api(self):
+        self.assertEqual(e.hosts_of('https://gitlab.example.test:8443/a/b','https://gitlab.example.test/a/b.git'),['gitlab.example.test'])
+        self.assertEqual(e.hosts_of('https://linear.app/a/team/B','https://github.com/a/b'),
+                         ['api.github.com','api.linear.app','github.com','linear.app'])
 
     def test_claude_runs_headless_with_narrow_tools(self):
         args=e.command('claude',Path('/w'),extra_dirs=[Path('/factory')])
