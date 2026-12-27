@@ -26,7 +26,7 @@ class InstallTests(unittest.TestCase):
 
     def test_default_installation_and_repeat(self):
         result=installer.install(self.root,self.commit,self.dest)
-        self.assertEqual(result['skills'],['use-analyst'])
+        self.assertEqual(result['skills'],['use-analyst','azure-devops'])
         self.assertFalse((self.dest/'initialize-factory').exists())
         self.assertEqual(installer.install(self.root,self.commit,self.dest)['changed'],[])
 
@@ -66,7 +66,7 @@ class InstallTests(unittest.TestCase):
     def test_maintenance_is_explicit_and_uncommitted_content_is_not_copied(self):
         (self.root/'.agents/skills/use-analyst/private-local-file').write_text('Nicht übernehmen\n')
         result=installer.install(self.root,self.commit,self.dest,True)
-        self.assertEqual(len(result['skills']),3)
+        self.assertEqual(len(result['skills']),4)
         self.assertFalse((self.dest/'use-analyst/private-local-file').exists())
 
 

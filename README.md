@@ -50,6 +50,7 @@ Stand: 15. Dezember 2026. Der Methodenentwurf wird anhand verallgemeinerbarer An
 | [Label-Automatisierung](label-automatisierung.md) | Lokaler automatischer Erststart über RE-Eingang; weitere Fragerunden bleiben ausdrücklich beauftragt |
 | [Projektübersicht, Worker und Timeline](worker-uebersicht.md) | Vom Assistenten gepflegter Fokus, Ausarbeitungen, nächste Entscheidungen und Entdeckungen mit lokaler Laufansicht über mehrere Worktrees |
 | [Klärungs-UI](klaerungs-ui.md) | Lokale Oberfläche für den RE: offene Fragen und Annahmen beantworten, daneben der aktuelle Entwurf, dazu ein lesender Chat über alle Features; geschrieben wird in GitHub oder GitLab |
+| [Austausch mit Azure DevOps](azure-devops.md) | Feature aus Azure DevOps übernehmen und fertige PBIs ohne interne IDs zum Kopieren ausgeben |
 | [Feature-Vorgang](feature-vorgang.md) | Erprobungsablauf von der Featureidee zum bestätigten fachlichen Umfang, mit Labels und Übergabegrenze |
 | [Fachprojekt starten](factory-start.md) | „Initialisiere die Factory“: automatische Projektanbindung, danach erster Analystenauftrag und Dialogprüfung |
 | [Weiteren RE onboarden](onboarding-re.md) | Schritte für macOS, Windows und Linux: persönliche Anmeldung, lokale Skills, Botzugang und erster gemeinsamer Durchlauf |

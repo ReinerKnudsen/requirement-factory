@@ -50,6 +50,16 @@ def last_checked(contributions):
     return None
 
 
+def unreviewed(contributions):
+    """The newest report with findings that the Analyst has not sorted yet, for example after a failed run; else None."""
+    for contribution in reversed(dialog.ordered(contributions)):
+        if not dialog.by_worker(contribution):continue
+        if dialog.marker(contribution)==dialog.JUNIOR_REVIEWED:return None
+        if dialog.marker(contribution)==dialog.JUNIOR_REPORT:
+            return contribution if has_findings(contribution.body.partition('\n\n')[2]) else None
+    return None
+
+
 def due(root,commit,iid,contributions):
     """Once per feature; again only after a new approval of the scope or a different set of PBIs."""
     before=last_checked(contributions)

@@ -179,6 +179,12 @@ class GitHubConnector(Connector):
                 for c in self.pages(self.issue_path(iid) + '/comments')]
 
     # --- writing ----------------------------------------------------------
+    def create_issue(self, title, body):
+        """A new issue without labels, assigned to the person this access belongs to."""
+        guard_text(title + body, self.token)
+        return self._normalize(self.call('POST', self.prefix + 'issues',
+                                         {'title': title, 'body': body, 'assignees': [self.user['login']]}))
+
     def write(self, iid, kind, body, expected=None):
         guard_text(body, self.token)
         current = self.show(iid)
