@@ -1,4 +1,9 @@
-"""Builds the Azure DevOps version of a feature's accepted PBIs."""
+"""Baut die Azure-DevOps-Fassung der angenommenen PBIs eines Features.
+
+Ablauf: Export.feature() prüft, dass das Feature angenommen ist, liest dessen PBIs aus Git und
+zerlegt jedes in die Felder von Azure DevOps (Item). Interne IDs ersetzt dabei wording.py. Bleibt
+irgendwo eine übrig, wird das ganze Feature abgelehnt und jede Stelle benannt.
+"""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -17,7 +22,7 @@ CELL = re.compile(r'(?<!\\)\|')
 
 @dataclass(frozen=True)
 class Item:
-    """One PBI, field by field, as Markdown."""
+    """Ein PBI, Feld für Feld, als Markdown."""
     title: str
     description: str
     criteria: str
@@ -25,29 +30,68 @@ class Item:
 
 
 def sections(text):
-    """{heading: text} of the second-level sections."""
+    """Zerlegt einen Markdown-Text in seine Abschnitte der zweiten Ebene (##).
+
+    Args:
+        text (str): Der zu verarbeitende Text.
+
+    Returns:
+        dict[str, str]: Überschrift und Text.
+    """
     parts = re.split(r'^## +(.+?)\s*$', text, flags=re.M)
     return {title: body.strip() for title, body in zip(parts[1::2], parts[2::2])}
 
 
 def cells(line):
+    """Zerlegt eine Zeile einer Markdown-Tabelle in ihre Zellen.
+
+    Args:
+        line (str): Zeile mit senkrechten Strichen.
+
+    Returns:
+        list[str]: Inhalte der Zellen.
+    """
     return [cell.strip() for cell in CELL.split(line.strip())[1:-1]]
 
 
 class Names:
-    """Titles and numbers behind the IDs, read from the PBIs in Git and from the feature issues."""
+    """Kennt Titel und Nummern zu den IDs; gelesen aus den PBIs in Git und aus den Feature-Issues.
+
+    Einmal Gelesenes wird gemerkt, damit dieselbe Datei nicht mehrfach geladen wird.
+    """
 
     def __init__(self, source, reader):
+        """Merkt sich Quelle und Git-Leser.
+
+        Args:
+            source (Connector): Verbindung zur Quelle.
+            reader (PbiReader): Liest PBIs aus Git.
+        """
         self.source, self.reader = source, reader
         self.features, self.folders, self.places = {}, {}, {}
 
     def feature_title(self, number):
+        """Liefert den Titel eines Features.
+
+        Args:
+            number (int): Nummer des Issues.
+
+        Returns:
+            str: Der Titel.
+        """
         if number not in self.features:
             self.features[number] = self.source.show(number).get('title') or f'Nr. {number} ohne Titel'
         return self.features[number]
 
     def folder(self, feature):
-        """All files of the feature's PBI folder: {PBI ID or file name: (title, text)}."""
+        """Liest alle Dateien der PBI-Ablage eines Features.
+
+        Args:
+            feature (int): Nummer des Issues.
+
+        Returns:
+            dict[str, tuple[str, str]]: PBI-Kennung oder Dateiname, dazu Titel und Text.
+        """
         if feature not in self.folders:
             files = self.reader.read(feature, ACCEPTED)['files']
             named = ((PBI_TITLE.match(f['title']), f) for f in files)
@@ -55,16 +99,43 @@ class Names:
         return self.folders[feature]
 
     def pbi(self, pbi):
+        """Sucht ein PBI.
+
+        Args:
+            pbi (str): Kennung des PBI, zum Beispiel "PBI-12-01".
+
+        Returns:
+            tuple[str, str]: Titel und Text.
+
+        Raises:
+            AccessError: Wenn es das PBI nicht gibt.
+        """
         found = self.folder(int(pbi.split('-')[1])).get(pbi)
         if not found:
             raise AccessError(f'{pbi} wird erwähnt, ist aber nicht zu finden.')
         return found
 
     def pbi_title(self, pbi):
+        """Liefert den Titel eines PBI.
+
+        Args:
+            pbi (str): Kennung des PBI, zum Beispiel "PBI-12-01".
+
+        Returns:
+            str: Der Titel.
+        """
         return self.pbi(pbi)[0]
 
     def positions(self, kind, pbi):
-        """{ID: number in Azure DevOps} of the criteria (AK) or test cases (TF): their place in the PBI."""
+        """Ermittelt, an welcher Stelle ein Kriterium oder Testfall im PBI steht; das wird seine Nummer.
+
+        Args:
+            kind (str): "AK" für Akzeptanzkriterien oder "TF" für Testfälle.
+            pbi (str): Kennung des PBI, zum Beispiel "PBI-12-01".
+
+        Returns:
+            dict[str, int]: Kennung und Nummer.
+        """
         if (kind, pbi) not in self.places:
             heading, form = {'AK': ('Akzeptanzkriterien', CRITERION), 'TF': ('Testfälle', TEST_ROW)}[kind]
             found = map(form.match, sections(self.pbi(pbi)[1]).get(heading, '').splitlines())
@@ -73,14 +144,34 @@ class Names:
 
 
 class Export:
+    """Erzeugt die Azure-DevOps-Fassung eines Features."""
+
     def __init__(self, source, reader, project_url):
+        """Bereitet Namen und Textregeln vor.
+
+        Args:
+            source (Connector): Verbindung zur Quelle.
+            reader (PbiReader): Liest PBIs aus Git.
+            project_url (str): URL des Fachprojekts.
+        """
         self.source, self.reader = source, reader
         self.names = Names(source, reader)
         self.wording = Wording(self.names, project_url)
         self.problems = []
 
     def feature(self, number):
-        """(feature title, commit, items); refuses the whole feature while any internal ID is left."""
+        """Liest ein angenommenes Feature mit allen PBIs.
+
+        Args:
+            number (int): Nummer des Feature-Issues.
+
+        Returns:
+            tuple[str, str, list[Item]]: Titel, Commit und PBIs.
+
+        Raises:
+            AccessError: Wenn das Feature nicht angenommen oder nicht aktuell ist oder interne IDs übrig
+                bleiben.
+        """
         feature = self.source.feature(number)
         if feature.phase not in FINISHED_PHASES:
             raise AccessError(f'„{feature.title}“ ist noch nicht angenommen (Phase: {feature.phase or "keine"}). '
@@ -101,6 +192,14 @@ class Export:
         return feature.title, found['commit'], items
 
     def _item(self, pbi):
+        """Zerlegt ein PBI in die Felder von Azure DevOps und sammelt Probleme.
+
+        Args:
+            pbi (str): Kennung des PBI, zum Beispiel "PBI-12-01".
+
+        Returns:
+            Item: Titel, Beschreibung, Kriterien und Testfälle.
+        """
         title, text = self.names.pbi(pbi)
         found = sections(text)
         for required in ('Ergebnis und Nutzen', 'Akzeptanzkriterien', 'Testfälle'):
@@ -116,7 +215,15 @@ class Export:
                     self._criteria(pbi, found.get('Akzeptanzkriterien', '')), self._tests(pbi, found.get('Testfälle', '')))
 
     def _clean(self, pbi, text):
-        """Line by line, so that a problem names the line it is in."""
+        """Entfernt interne IDs Zeile für Zeile, damit ein Problem seine Zeile nennen kann.
+
+        Args:
+            pbi (str): Kennung des PBI, zum Beispiel "PBI-12-01".
+            text (str): Der zu verarbeitende Text.
+
+        Returns:
+            str: Der bereinigte Text.
+        """
         lines = []
         for line in text.splitlines():
             cleaned, left = self.wording.clean(line, pbi)
@@ -125,7 +232,15 @@ class Export:
         return '\n'.join(lines)
 
     def _criteria(self, pbi, text):
-        """A numbered list, so that the test cases can say which criterion they check."""
+        """Macht aus den Akzeptanzkriterien eine nummerierte Liste, auf die sich die Testfälle beziehen.
+
+        Args:
+            pbi (str): Kennung des PBI, zum Beispiel "PBI-12-01".
+            text (str): Der zu verarbeitende Text.
+
+        Returns:
+            str: Die Liste als Markdown.
+        """
         lines, number = [], 0
         for line in text.splitlines():
             match = CRITERION.match(line)
@@ -138,6 +253,15 @@ class Export:
         return self._clean(pbi, '\n'.join(lines))
 
     def _tests(self, pbi, text):
+        """Stellt die Tabelle der Testfälle auf Nummern statt IDs um.
+
+        Args:
+            pbi (str): Kennung des PBI, zum Beispiel "PBI-12-01".
+            text (str): Der zu verarbeitende Text.
+
+        Returns:
+            str: Die Tabelle als Markdown.
+        """
         lines = []
         for line in text.splitlines():
             row = cells(line) if line.startswith('|') else []
@@ -152,17 +276,27 @@ class Export:
         return '\n'.join(lines)
 
     def _needed(self, pbi):
-        """What must exist first, from the dependency tables: "Vorläufer → Nachfolger | Benötigte Vorleistung"."""
+        """Liest aus den Abhängigkeitstabellen, was vor diesem PBI fertig sein muss.
+
+        Eine Zeile dort hat die Form: | DEP-12 | Vorläufer → Nachfolger | Benötigte Vorleistung | ...
+
+        Args:
+            pbi (str): Kennung des PBI, zum Beispiel "PBI-12-01".
+
+        Returns:
+            list[str]: Je Vorleistung eine Zeile.
+        """
         needed = []
         text = self.names.folder(int(pbi.split('-')[1])).get('pbi-abhaengigkeiten.md', ('', ''))[1]
         rows = [cells(line) for line in text.splitlines() if re.match(r'\|\s*DEP-', line)]
-        # Shorter tables list what other features get from here.
+        # Kürzere Tabellen listen auf, was andere Features von hier bekommen.
         rows = {row[0]: row for row in rows if len(row) > 4 and '→' in row[1]}
         for row in rows.values():
             before, _, after = row[1].partition('→')
-            same = re.fullmatch(r'Wie (DEP-\d+)', row[2])  # "the same as over there"
+            same = re.fullmatch(r'Wie (DEP-\d+)', row[2])  # "dieselbe wie dort"
             required = rows[same[1]][2] if same and same[1] in rows else row[2]
-            required = re.sub(r'\s*\((?:nur )?(?:AK|TF)-[^)]*\)', '', required)  # the title of the PBI is enough here
+            required = re.sub(r'\s*\((?:nur )?(?:AK|TF)-[^)]*\)', '', required)  # der Titel des PBI genügt hier
+            # Kurzformen ausschreiben: Aus "PBI-12-02, -03" wird auch PBI-12-03 erkannt.
             successors = re.sub(r'(PBI-\d+)-\d+((?:\W+-\d{2}\b)+)', lambda m: m[0] + ' ' + ' '.join(
                 f'{m[1]}{n}' for n in re.findall(r'-\d{2}\b', m[2])), re.sub(r'\]\([^)]*\)', ']', after))
             if re.search(rf'\b{pbi}\b', successors):

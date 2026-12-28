@@ -1,8 +1,13 @@
-"""The overarching chat: questions about all features at once, answered by the project's own AI.
+"""Der übergreifende Chat: Fragen über alle Features hinweg, beantwortet von der KI des Projekts.
 
-Before every question the current texts are copied into a temporary folder. Claude Code, Codex or Mistral Vibe
-(the "engine" in factory-source.json) runs in that folder, reads the files and answers. It uses
-the RE's own login on this computer. The folder holds texts only, no access tokens.
+Vor jeder Frage werden die aktuellen Texte in einen vorläufigen Ordner kopiert. Dort läuft Claude
+Code, Codex oder Mistral Vibe ("engine" in factory-source.json, für den Chat änderbar in
+factory-models.json), liest die Dateien und antwortet. Verwendet wird die eigene Anmeldung des RE
+auf diesem Rechner. Der Ordner enthält nur Texte, keine Zugangstoken.
+
+Die Antwort entsteht in einem Hintergrund-Thread, damit die Webseite bedienbar bleibt. Sie fragt
+regelmäßig mit state() nach, wie weit die Antwort ist. Weil mehrere Threads auf dieselben Daten
+zugreifen, schützt sie eine Sperre (self.lock).
 """
 from __future__ import annotations
 
@@ -49,7 +54,16 @@ Die Stelle beginnt bei PBIs mit der PBI-Kennung, beim Konzept mit dem Wort Konze
 
 
 def snapshot_files(knowledge):
-    """{relative path: text}; every file starts with its status, so that no draft passes for a decision."""
+    """Baut die Dateien, die die KI lesen darf.
+
+    Jede beginnt mit ihrem Stand, damit kein Entwurf als Entscheidung durchgeht.
+
+    Args:
+        knowledge (dict): Ergebnis von Workspace.knowledge().
+
+    Returns:
+        dict[str, str]: Pfad und Text.
+    """
     files, rows = {}, []
     for name, text in knowledge['models'].items():
         files[f'modelle/{name}'] = f'Stand: angenommen (Hauptbranch)\n\n{text}'
@@ -78,7 +92,19 @@ def snapshot_files(knowledge):
 
 
 def write_snapshot(folder, files, before):
-    """Bring the folder in line with `files` and return the paths that differ from `before`."""
+    """Bringt den Ordner auf den Stand von files.
+
+    Args:
+        folder (str): Vorläufiger Ordner.
+        files (dict[str, str]): Neuer Stand.
+        before (dict[str, str]): Bisheriger Stand.
+
+    Returns:
+        list[str]: Pfade, die sich geändert haben.
+
+    Raises:
+        AccessError: Wenn ein Dateiname aus dem Ordner hinausführt.
+    """
     root = Path(folder).resolve()
     changed = [path for path in files if files[path] != before.get(path)]
     for path in changed:
@@ -94,23 +120,38 @@ def write_snapshot(folder, files, before):
 
 
 def chat_command(root, engine, session=None):
-    """The engine's chat command with the model the table assigns to the chat."""
+    """Bildet die Befehlszeile der KI mit dem Modell, das die Tabelle für den Chat vorsieht.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+        session (str | None): Kennung eines Gesprächs, das fortgesetzt wird.
+
+    Returns:
+        list[str]: Programm mit Argumenten.
+    """
     models.check(root, engine, engine)
     choice = models.choose(root, engine, 'chat')
     return engines.chat_command(choice.engine, session, choice)
 
 
 class Answer:
-    """Collects one answer from the JSON lines of Claude Code, Codex or factory_vibe.py."""
+    """Sammelt eine Antwort aus den JSON-Zeilen von Claude Code, Codex oder factory_vibe.py."""
 
     def __init__(self):
+        """Beginnt mit einer leeren Antwort."""
         self.session = None
-        self.text = ''        # what is written so far
+        self.text = ''        # bisher geschriebener Text
         self.activity = ''
         self.done = False
         self.failure = None
 
     def read(self, line):
+        """Wertet eine Zeile der Ausgabe aus; jede KI meldet andere Ereignisse.
+
+        Args:
+            line (str): Eine Zeile; was kein JSON ist, wird übergangen.
+        """
         try:
             event = json.loads(line)
         except ValueError:
@@ -142,12 +183,23 @@ class Answer:
             self._finish((event.get('error') or {}).get('message'), True)
 
     def _claude_stream(self, event):
+        """Übernimmt Text, den Claude stückweise liefert.
+
+        Args:
+            event (dict): Teilereignis.
+        """
         if event.get('type') == 'message_start':
-            self.text = ''  # text before a tool call was only a remark on the way
+            self.text = ''  # Text vor einem Werkzeugaufruf war nur eine Zwischenbemerkung
         elif (event.get('delta') or {}).get('type') == 'text_delta':
             self.text += event['delta'].get('text') or ''
 
     def _finish(self, text, failed):
+        """Schließt die Antwort ab.
+
+        Args:
+            text (str | None): Endgültiger Text oder Fehlermeldung.
+            failed (bool): True, wenn der Lauf gescheitert ist.
+        """
         self.done = True
         if failed:
             self.failure = text or 'Der Lauf ist fehlgeschlagen.'
@@ -156,28 +208,40 @@ class Answer:
 
 
 class Chat:
-    """One conversation, kept in memory until the UI stops."""
+    """Ein Gespräch; es bleibt im Speicher, bis die Klärungs-UI endet."""
 
     def __init__(self, workspace, command=None):
+        """Bereitet das Gespräch vor, startet aber noch keine KI.
+
+        Args:
+            workspace (Workspace): Das Fachprojekt.
+            command (Callable | None): Ersatz für die Befehlszeile der KI, zum Beispiel in Tests.
+        """
         self.workspace = workspace
         self.command = command
         self.engine = workspace.config.engine
-        try:  # the project may give the chat a provider of its own
+        try:  # das Projekt kann dem Chat eine eigene KI geben
             self.engine = models.provider(workspace.root, self.engine, 'chat')
         except (ValueError, AttributeError):
-            pass  # a broken table is reported with the first question
+            pass  # eine fehlerhafte Tabelle wird mit der ersten Frage gemeldet
         command = command or partial(chat_command, workspace.root)
         self.lock = threading.Lock()
         self.folder = None
         self.files = {}
-        self.writing = threading.Lock()  # a stopped run may still be collecting texts
+        self.writing = threading.Lock()  # ein gestoppter Lauf sammelt vielleicht noch Texte
         self._clear()
 
     def _clear(self):
+        """Setzt Nachrichten, Gesprächskennung und Fehler zurück."""
         self.messages, self.session, self.error = [], None, ''
         self.run, self.process, self.answer = None, None, Answer()
 
     def state(self):
+        """Liefert den aktuellen Stand für die Webseite.
+
+        Returns:
+            dict: Nachrichten, bisheriger Text der Antwort, Tätigkeit und Fehler.
+        """
         with self.lock:
             busy = self.run is not None
             return {'engine': NAMES[self.engine], 'messages': list(self.messages), 'busy': busy, 'error': self.error,
@@ -185,6 +249,14 @@ class Chat:
                     'activity': (self.answer.activity or 'Stellt die aktuellen Unterlagen zusammen') if busy else ''}
 
     def ask(self, text):
+        """Nimmt eine Frage an und lässt sie im Hintergrund beantworten.
+
+        Args:
+            text (str): Die Frage.
+
+        Raises:
+            AccessError: Wenn sie leer ist oder die vorige noch läuft.
+        """
         text = text.strip()
         if not text:
             raise AccessError('Die Frage ist leer.')
@@ -197,7 +269,7 @@ class Chat:
             threading.Thread(target=self._answer, args=(self.run, self.answer, text), daemon=True).start()
 
     def stop(self):
-        """End the running answer; what is written so far stays."""
+        """Beendet die laufende Antwort; was schon geschrieben ist, bleibt stehen."""
         with self.lock:
             if self.run is None:
                 return
@@ -207,11 +279,13 @@ class Chat:
             self._end()
 
     def reset(self):
+        """Beendet die laufende Antwort und beginnt ein neues Gespräch."""
         with self.lock:
             self._end()
             self._clear()
 
     def close(self):
+        """Beendet alles und löscht den vorläufigen Ordner."""
         self.stop()
         with self.writing:
             if self.folder:
@@ -219,11 +293,19 @@ class Chat:
             self.folder, self.files = None, {}
 
     def _end(self):
+        """Beendet den Prozess der KI. Der Aufrufer hält dabei die Sperre."""
         if self.process:
             self.process.kill()
         self.run = self.process = None
 
     def _answer(self, run, answer, question):
+        """Läuft im Hintergrund-Thread: holt die Antwort und übernimmt sie oder den Fehler.
+
+        Args:
+            run (object): Kennzeichen der laufenden Frage; nach Stopp oder Neustart gilt ein anderes.
+            answer (Answer): Die entstehende Antwort.
+            question (str): Die Frage.
+        """
         error = ''
         try:
             self._ask_engine(run, answer, question)
@@ -233,11 +315,11 @@ class Chat:
                     error += f' Melde dich im Terminal einmal mit „{LOGIN[self.engine]}“ an und frag dann noch einmal.'
         except AccessError as problem:
             error = str(problem)
-        except Exception:  # noqa: BLE001 - the page must never wait for an answer that will not come
+        except Exception:  # noqa: BLE001 - die Seite darf nie auf eine Antwort warten, die nicht mehr kommt
             error = 'Die Frage ließ sich nicht beantworten. Versuche es noch einmal.'
         with self.lock:
             if self.run is not run:
-                return  # stopped or reset meanwhile
+                return  # inzwischen gestoppt oder zurückgesetzt
             if error:
                 self.error = error
             else:
@@ -246,6 +328,16 @@ class Chat:
             self.run = self.process = None
 
     def _ask_engine(self, run, answer, question):
+        """Stellt die Unterlagen bereit, startet die KI und liest ihre Ausgabe mit.
+
+        Args:
+            run (object): Kennzeichen der laufenden Frage; nach Stopp oder Neustart gilt ein anderes.
+            answer (Answer): Die entstehende Antwort.
+            question (str): Die Frage.
+
+        Raises:
+            AccessError: Wenn die KI nicht geantwortet hat.
+        """
         with self.writing:
             if self.folder is None:
                 self.folder = tempfile.TemporaryDirectory(prefix='klaerung-chat-')
@@ -266,7 +358,7 @@ class Chat:
                     answer.read(line)
                 process.wait()
             except BrokenPipeError:
-                process.wait()  # it ended before reading; the reason is in `errors`
+                process.wait()  # er endete, bevor er las; der Grund steht in `errors`
             finally:
                 timer.cancel()
                 process.stdout.close()
@@ -276,10 +368,27 @@ class Chat:
                 raise AccessError(f'{NAMES[self.engine]} hat nicht geantwortet.' + (f' Meldung: {reason[-1][:300]}' if reason else ''))
 
     def _environment(self):
+        """Kopiert die Umgebungsvariablen ohne Token der Quelle; die KI braucht sie nicht.
+
+        Returns:
+            dict[str, str]: Die bereinigte Umgebung.
+        """
         tokens = {self.workspace.config.token, *PERSONAL_TOKENS.values()}
         return {key: value for key, value in engines.environment(os.environ).items() if key not in tokens}
 
     def _start(self, run, errors):
+        """Startet den Prozess der KI, falls die Frage nicht inzwischen abgebrochen wurde.
+
+        Args:
+            run (object): Kennzeichen der laufenden Frage; nach Stopp oder Neustart gilt ein anderes.
+            errors (IO): Datei für die Fehlerausgabe.
+
+        Returns:
+            Popen: Der laufende Prozess.
+
+        Raises:
+            AccessError: Wenn abgebrochen wurde oder das Programm fehlt.
+        """
         with self.lock:
             if self.run is not run:
                 raise AccessError('Abgebrochen.')

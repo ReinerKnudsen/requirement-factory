@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
-"""Exchange with Azure DevOps for the product project in the current folder (standard library only).
+"""Austausch mit Azure DevOps für das Fachprojekt im aktuellen Ordner.
 
-export: a local page with the accepted PBIs of a feature, without internal IDs, for copying by hand.
-intake: a feature issue from a feature that the RE's AI session has read from Azure DevOps.
+export: erzeugt eine lokale Seite mit den angenommenen PBIs eines Features, ohne interne IDs,
+        zum Kopieren von Hand.
+intake: legt ein Feature-Issue an, aus einem Feature, das die KI-Sitzung des RE in Azure DevOps
+        gelesen hat.
 
-Neither command talks to Azure DevOps.
+Keiner der beiden Befehle spricht selbst mit Azure DevOps. Die Logik liegt im Ordner devops/.
 """
 from __future__ import annotations
 
@@ -25,7 +27,18 @@ FOLDER = 'devops-fassung'
 
 
 def export(workspace, number):
-    """Write the page and return its path."""
+    """Erzeugt die Seite für ein Feature.
+
+    Args:
+        workspace (Workspace): Fachprojekt mit dem persönlichen Zugang des RE.
+        number (int): Nummer des Feature-Issues.
+
+    Returns:
+        Path: Pfad der HTML-Datei.
+
+    Raises:
+        AccessError: Wenn das Feature nicht angenommen ist oder interne IDs übrig bleiben.
+    """
     source = workspace.connected()
     page = render(*Export(source, workspace.pbi_reader, workspace.config.url).feature(number))
     keep_out_of_git(workspace.root, f'{FOLDER}/')
@@ -36,6 +49,14 @@ def export(workspace, number):
 
 
 def main(argv=None):
+    """Wertet die Kommandozeile aus und führt export oder intake aus.
+
+    Args:
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei einem Fehler.
+    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project-root', type=Path, default=Path.cwd(), help='Fachrepo; Standard: aktueller Ordner')
     commands = parser.add_subparsers(dest='command', required=True)

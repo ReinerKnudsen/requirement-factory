@@ -1,16 +1,19 @@
-"""Reads the clarification dialog of a feature: open questions, assumptions and their status.
+"""Liest aus den Kommentaren eines Features, welche Fragen und Annahmen es gibt und wie sie stehen.
 
-Everything is derived from the contributions and the draft in the source; nothing is stored here.
+Alles wird aus den Kommentaren und dem Entwurf in der Quelle abgeleitet; hier wird nichts gespeichert.
 
-Example:
+Beispiel:
 
     Analyst:  F1.1: Woran erkennt ihr eine Retoure?
               AN-03: Jede Retoure erhält eine Kennung.
     RE:       F1.1: An der Bestellnummer.
               AN-03: bestätigt
 
-makes question F1.1 answered and assumption AN-03 "bestätigt". The answer to AN-03 alone would do as well:
-whoever decides all assumptions of a question has answered the question.
+Danach ist Frage F1.1 beantwortet und Annahme AN-03 "bestätigt". Die Antwort zu AN-03 allein hätte
+auch genügt: Wer alle Annahmen einer Frage entscheidet, hat die Frage beantwortet.
+
+Einstieg ist read_dialog() am Ende der Datei. Die regulären Ausdrücke oben beschreiben, in welchen
+Schreibweisen Fragen und Annahmen erkannt werden.
 """
 from __future__ import annotations
 
@@ -22,60 +25,85 @@ from factory_dialog import BETWEEN_WORKERS, marker
 OPEN, CONFIRMED, REJECTED, CHANGED, ANSWERED = 'offen', 'bestätigt', 'abgelehnt', 'geändert', 'beantwortet'
 ADOPTED = 'mit Freigabe übernommen'
 
-# After these phases the RE has approved the concept (DEC-018), so nothing older is open any more.
+# Nach diesen Phasen hat der RE das Konzept freigegeben (DEC-018); Älteres ist nicht mehr offen.
 APPROVED_PHASES = {'RE-Umfang-bestaetigt', 'RE-Design', 'RE-Ausarbeitung-bestaetigt', 'RE-UI-Design', 'RE-QS'}
-# The elaboration is accepted, also while the UI-Designer works.
+# Die Ausarbeitung ist angenommen, auch während der UI-Designer arbeitet.
 FINISHED_PHASES = {'RE-Ausarbeitung-bestaetigt', 'RE-UI-Design', 'RE-QS'}
 
-# "AN-12-03" is the third assumption of feature 12; "AN-03" is the older numbering across all features.
+# "AN-12-03" ist die dritte Annahme von Feature 12; "AN-03" ist die ältere Zählung über alle Features.
 NUMBER = r'(\d{1,4}(?:-\d{1,3})?)'
 ASSUMPTION_ID = re.compile(r'\bAN[- ]?' + NUMBER + r'\b')
 LINE_START = r'^[ \t>*_-]*'
-# "AN-13 (neu): Die FIN ..." at the start of a line introduces the assumption.
+# "AN-13 (neu): Die FIN ..." am Zeilenanfang führt eine Annahme ein.
 DEFINITION = re.compile(LINE_START + r'AN[- ]?' + NUMBER + r'\b\**[ \t]*(?:\([^)\n]*\))?\**[ \t]*:\**[ \t]*(\S.*)', re.MULTILINE)
-# "AN-105: war bereits bestätigt, ..." reports the status of an assumption, it does not ask about it.
+# "AN-105: war bereits bestätigt, ..." berichtet nur den Stand einer Annahme und fragt nicht danach.
 STATUS_REPORT = re.compile(r'(?:(?:ist|war|wurde|bleibt)\s+)?(?:(?:bereits|schon|weiterhin)\s+)?(?:bestätigt|geändert|abgelehnt|verworfen)\b')
-# "F6.1: (ersetzt F5.1) ..." closes the older question.
+# "F6.1: (ersetzt F5.1) ..." schließt die ältere Frage.
 REPLACED = re.compile(r'\bersetzt (F\d+\.\d+)\b')
 QUESTION = re.compile(LINE_START + r'(F\d+\.\d+)\**[ \t]*(?:[:-]\**[ \t]*)?(.*)', re.MULTILINE)
-# Place and quotation of a note (ui/notes.js) repeat the document, they are not the RE's words.
+# Stelle und Zitat einer Anmerkung (ui/notes.js) wiederholen das Dokument; es sind nicht die Worte des RE.
 NOTE_SOURCE = re.compile(r'> „|Anmerkung zu ')
 ONLY_SEPARATORS = re.compile(r'[\s,;/&+:-]*(?:und|sowie)?[\s,;/&+:-]*')
 
 
 @dataclass
 class Question:
+    """Eine Frage des Assistenten."""
     id: str
-    contribution: str           # id of the contribution that asks it
-    title: str                  # first line without the id
-    assumptions: list = field(default_factory=list)  # ids introduced together with the question
+    contribution: str           # Kennung des Beitrags, der sie stellt
+    title: str                  # erste Zeile ohne die ID
+    assumptions: list = field(default_factory=list)  # IDs, die zusammen mit der Frage eingeführt wurden
     open: bool = True
 
 
 @dataclass
 class Assumption:
+    """Eine Annahme mit ihrem Stand."""
     id: str
     text: str
     contribution: str
     status: str = OPEN
-    answer: str = ''            # what the RE last wrote about it
+    answer: str = ''            # was der RE zuletzt dazu geschrieben hat
 
 
 def assumption_id(number):
+    """Bringt die Nummer einer Annahme in eine einheitliche Form: "12-3" wird "AN-12-03".
+
+    Args:
+        number (str): Nummer, wie sie im Text steht.
+
+    Returns:
+        str: Die Kennung.
+    """
     *feature, count = map(int, number.split('-'))
     return '-'.join(['AN', *map(str, feature), f'{count:02d}'])
 
 
 def is_assistant(contribution, assistants):
+    """Prüft, ob der Beitrag von der Factory stammt.
+
+    Args:
+        contribution (Contribution): Ein Kommentar des Issues.
+        assistants (set[str]): Kennungen der Verfasser, die für die Factory schreiben.
+
+    Returns:
+        bool: True für einen Assistenten.
+    """
     author = contribution.author
     return bool(author) and author.id in assistants
 
 
 def find_assistants(contributions):
-    """Ids of the authors that act for the Factory.
+    """Ermittelt, welche Verfasser für die Factory schreiben.
 
-    A machine account looks like a person on GitHub. What gives it away: it is the first one to
-    mention a question id, because the RE only ever answers ids that were asked before.
+    Ein Maschinenkonto sieht auf GitHub aus wie ein Mensch. Es verrät sich dadurch, dass es eine
+    Fragen-ID als Erstes erwähnt; der RE antwortet immer nur auf IDs, die es schon gibt.
+
+    Args:
+        contributions (list[Contribution]): Kommentare des Issues.
+
+    Returns:
+        set[str]: Kennungen der Verfasser.
     """
     assistants, seen = set(), set()
     for contribution in contributions:
@@ -90,7 +118,14 @@ def find_assistants(contributions):
 
 
 def mentions(text):
-    """Pairs (assumption id, what is said about it); 'AN-26, AN-27 bestätigt' counts for both."""
+    """Sucht erwähnte Annahmen und was über sie gesagt wird; "AN-26, AN-27 bestätigt" gilt für beide.
+
+    Args:
+        text (str): Der zu verarbeitende Text.
+
+    Returns:
+        list[tuple[str, str]]: Kennung und zugehöriger Text.
+    """
     result = []
     for line in (text or '').splitlines():
         if NOTE_SOURCE.match(line):
@@ -109,7 +144,14 @@ def mentions(text):
 
 
 def status_of(said):
-    """The decision in the RE's words; only the first sentence counts."""
+    """Leitet aus den Worten des RE die Entscheidung ab; es zählt nur der erste Satz.
+
+    Args:
+        said (str): Text hinter der Kennung.
+
+    Returns:
+        str: "bestätigt", "abgelehnt", "geändert" oder "beantwortet".
+    """
     first = re.split(r'[.!?](?:\s|$)', said.lower(), maxsplit=1)[0]
     if re.search(r'\babgelehnt|\bnicht bestätigt|\bfalsch\b', first):
         return REJECTED
@@ -121,7 +163,14 @@ def status_of(said):
 
 
 def confirmed_in_draft(draft):
-    """Ids the analyst marks as confirmed: '(bestätigt, AN-15, AN-24)'."""
+    """Sucht Annahmen, die der Analyst im Entwurf als bestätigt führt: "(bestätigt, AN-15, AN-24)".
+
+    Args:
+        draft (str): Aktueller Entwurf der Factory.
+
+    Returns:
+        set[str]: Kennungen.
+    """
     found = set()
     for bracket in re.findall(r'\(([^()]*)\)', draft or ''):
         if re.search(r'(?<!nicht )\bbestätigt\b', bracket):
@@ -130,12 +179,32 @@ def confirmed_in_draft(draft):
 
 
 def definitions(text):
-    """Matches of DEFINITION that state an assumption, without mere reports of its status."""
+    """Sucht Stellen, die eine Annahme aufstellen; bloße Berichte über ihren Stand zählen nicht.
+
+    Args:
+        text (str): Der zu verarbeitende Text.
+
+    Returns:
+        list[re.Match]: Fundstellen von DEFINITION.
+    """
     return [m for m in DEFINITION.finditer(text) if not STATUS_REPORT.match(m[2])]
 
 
 def find_questions(contributions, assistants, phase):
-    questions, undecided = {}, {}  # undecided: assumptions introduced with a question and not mentioned since
+    """Sammelt alle Fragen und stellt fest, welche noch offen sind.
+
+    Eine Frage ist erledigt, wenn ein Mensch sie mit ihrer ID beantwortet, alle zugehörigen Annahmen
+    entscheidet, eine neuere Frage sie ersetzt oder das Konzept freigegeben ist.
+
+    Args:
+        contributions (list[Contribution]): Kommentare des Issues.
+        assistants (set[str]): Kennungen der Verfasser, die für die Factory schreiben.
+        phase (str | None): RE-Phase des Features.
+
+    Returns:
+        list[Question]: Fragen in der Reihenfolge, in der sie gestellt wurden.
+    """
+    questions, undecided = {}, {}  # undecided: mit einer Frage eingeführte Annahmen, die seitdem niemand erwähnt hat
     for contribution in contributions:
         if is_assistant(contribution, assistants):
             introduced = [assumption_id(m[1]) for m in definitions(contribution.body)]
@@ -146,7 +215,7 @@ def find_questions(contributions, assistants, phase):
                     if older in questions:
                         questions[older].open = False
             if asked:
-                # Several questions in one contribution: each owns the assumptions up to the next one.
+                # Mehrere Fragen in einem Beitrag: Zu jeder gehören die Annahmen bis zur nächsten Frage.
                 for match in definitions(contribution.body):
                     owner = max((q for q in asked if q.start() < match.start()), key=lambda q: q.start(), default=asked[0])
                     questions[owner[1]].assumptions.append(assumption_id(match[1]))
@@ -171,9 +240,23 @@ def find_questions(contributions, assistants, phase):
 
 
 def find_assumptions(contributions, assistants, phase, draft):
+    """Sammelt alle Annahmen mit ihrem aktuellen Stand.
+
+    Die Kommentare werden der Reihe nach gelesen: Der Assistent stellt Annahmen auf, ein Mensch
+    entscheidet sie. Danach zählen noch Bestätigungen im Entwurf und die Phase des Features.
+
+    Args:
+        contributions (list[Contribution]): Kommentare des Issues.
+        assistants (set[str]): Kennungen der Verfasser, die für die Factory schreiben.
+        phase (str | None): RE-Phase des Features.
+        draft (str): Aktueller Entwurf der Factory.
+
+    Returns:
+        list[Assumption]: Annahmen, nach Nummer sortiert.
+    """
     assumptions = {}
     raised_in_design = set()
-    only_mentioned = set()  # never stated or asked here, e.g. the source of a change in another feature
+    only_mentioned = set()  # hier nie aufgestellt oder erfragt, zum Beispiel als Quelle einer Änderung in einem anderen Feature
     for contribution in contributions:
         if is_assistant(contribution, assistants):
             for match in definitions(contribution.body):
@@ -181,7 +264,7 @@ def find_assumptions(contributions, assistants, phase, draft):
                 only_mentioned.discard(name)
                 known = assumptions.get(name)
                 if known and known.status != OPEN and contribution.question_ids:
-                    known.status = OPEN  # asked again in a new question
+                    known.status = OPEN  # in einer neuen Frage erneut gestellt
                 if not known:
                     assumptions[name] = Assumption(name, match[2].strip(), contribution.id)
                 elif contribution.question_ids:
@@ -213,19 +296,39 @@ def find_assumptions(contributions, assistants, phase, draft):
 
 
 def current_from(contributions, assistants, open_ids):
-    """Index of the first contribution of the current round: after the last human one, or an open one."""
+    """Findet den Beitrag, mit dem die aktuelle Runde beginnt.
+
+    Das ist der erste nach dem letzten Beitrag eines Menschen oder ein früherer, der noch offen ist.
+
+    Args:
+        contributions (list[Contribution]): Kommentare des Issues.
+        assistants (set[str]): Kennungen der Verfasser, die für die Factory schreiben.
+        open_ids (set[str]): Beiträge, die noch auf eine Antwort warten.
+
+    Returns:
+        int: Position in der Liste.
+    """
     last_human = max((i for i, c in enumerate(contributions) if not is_assistant(c, assistants)), default=-1)
     first = last_human + 1
     if first == len(contributions):
-        first = max(last_human, 0)  # nothing new since: show what the person wrote last
+        first = max(last_human, 0)  # seitdem nichts Neues: zeigen, was der Mensch zuletzt geschrieben hat
     return min([first] + [i for i, c in enumerate(contributions) if c.id in open_ids])
 
 
 def find_protocol(contributions, assistants, open_ids):
-    """Ids of the contributions the RE can skip: talk among the assistants, and reports that a later one replaced.
+    """Sucht Beiträge, die der RE überspringen kann.
 
-    A report counts as replaced when the assistants worked on among themselves and then reported again,
-    before the RE wrote anything. Whatever still waits for an answer always stays visible.
+    Dazu gehören Gespräche der Assistenten untereinander und Berichte, die ein späterer ersetzt hat. Ein
+    Bericht gilt als ersetzt, wenn die Assistenten danach unter sich weitergearbeitet und erneut
+    berichtet haben, bevor der RE etwas schrieb. Was noch auf eine Antwort wartet, bleibt immer sichtbar.
+
+    Args:
+        contributions (list[Contribution]): Kommentare des Issues.
+        assistants (set[str]): Kennungen der Verfasser, die für die Factory schreiben.
+        open_ids (set[str]): Beiträge, die noch auf eine Antwort warten.
+
+    Returns:
+        set[str]: Kennungen der Beiträge.
     """
     protocol, reports, since_talk = set(), [], False
     for contribution in contributions:
@@ -243,7 +346,16 @@ def find_protocol(contributions, assistants, open_ids):
 
 
 def read_dialog(contributions, phase, draft):
-    """Everything the UI shows besides the raw texts."""
+    """Stellt alles zusammen, was die Klärungs-UI über den Dialog anzeigt.
+
+    Args:
+        contributions (list[Contribution]): Kommentare des Issues.
+        phase (str | None): RE-Phase des Features.
+        draft (str): Aktueller Entwurf der Factory.
+
+    Returns:
+        dict: Beiträge, Fragen, Annahmen, Zahl der offenen Punkte und ob ein Assistent am Zug ist.
+    """
     contributions = sorted(contributions, key=lambda c: c.created_at)
     assistants = find_assistants(contributions)
     questions = find_questions(contributions, assistants, phase)

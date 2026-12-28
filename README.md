@@ -57,6 +57,7 @@ Stand: 15. Dezember 2026. Der Methodenentwurf wird anhand verallgemeinerbarer An
 | [Factory aktualisieren](factory-start.md#bestehende-anbindung-aktualisieren) | Expliziter Versionswechsel mit Erhaltung lokaler Anpassungen und Update-MR |
 | [Feature-Issue-Template](.gitlab/issue_templates/Feature.md) | Direkt in GitLab nutzbare Vorlage für ein Feature-Issue |
 | [Junior-Engineer-Review](junior-review.md) | Start, sobald der RE die Ausarbeitung angenommen hat; PBIs und AK mit Feature-Kontext, ohne weitere Fachinformationen oder Memory; einfache Erkenntnisliste, die der Analyst auswertet |
+| [Welches Skript macht was?](skripte-uebersicht.md) | Landkarte der Python-Skripte: Zweck, Zusammenspiel an einem Beispiel und empfohlene Lesereihenfolge |
 | [Arbeitsregeln für Agents](AGENTS.md) | Dauerhafte Vorgaben für die Zusammenarbeit und Einstieg in die lokalen Skills |
 
 ## Was noch Arbeitsentwurf oder Vorschlag ist

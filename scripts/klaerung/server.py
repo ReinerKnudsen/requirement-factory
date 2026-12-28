@@ -1,4 +1,8 @@
-"""HTTP layer of the clarification UI. Listens on 127.0.0.1 only."""
+"""Der Webserver der Klärungs-UI. Er ist nur auf diesem Rechner erreichbar (127.0.0.1).
+
+Er übersetzt zwischen Browser und Workspace: Eine Adresse wie /api/features/12/pbis wird zu
+workspace.pbis(12), das Ergebnis geht als JSON zurück. Fachliche Logik steht hier nicht.
+"""
 from __future__ import annotations
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -20,28 +24,36 @@ FILES = {'/': ('index.html', 'text/html'), '/app.js': ('app.js', 'text/javascrip
          '/ui-draft.js': ('ui-draft.js', 'text/javascript'),
          '/style.css': ('style.css', 'text/css')}
 FEATURE = re.compile(r'/api/features/([1-9]\d{0,8})(/answer|/phase|/pbis|/entries|/ui)?')
-# One page of a UI draft, for the frame in the tab "UI-Entwurf".
+# Eine Seite eines UI-Entwurfs, für den Rahmen im Reiter "UI-Entwurf".
 DRAFT = re.compile(r'/ui/([1-9]\d{0,8})/([0-9a-f]{40})/(\w[\w.-]*\.html)')
 PAGE_POLICY = ("default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; "
                "img-src 'self' data:; frame-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
-# A draft is written by an AI and runs scripts. The sandbox gives it an origin of its own: it can neither
-# call this server nor read what the page around it stores, and it loads nothing from anywhere.
+# Einen Entwurf schreibt eine KI, und er führt Skripte aus. Die Sandbox gibt ihm eine eigene Herkunft: Er kann
+# weder diesen Server aufrufen noch lesen, was die Seite um ihn herum speichert, und er lädt nichts nach.
 DRAFT_POLICY = ("sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; "
                 "img-src data:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'")
 MAX_BODY = 200_000
 
 
 class Handler(BaseHTTPRequestHandler):
-    workspace = None  # set by create_server
+    """Beantwortet die Anfragen des Browsers; für jede Anfrage entsteht ein neues Objekt."""
+    workspace = None  # setzt create_server
     chat = None
 
     def do_GET(self):
+        """Nimmt lesende Anfragen an; diesen Namen gibt die Standardbibliothek vor."""
         self._respond(self._get)
 
     def do_POST(self):
+        """Nimmt schreibende Anfragen an; diesen Namen gibt die Standardbibliothek vor."""
         self._respond(self._post)
 
     def _get(self, path):
+        """Liefert Dateien der Webseite und Daten.
+
+        Args:
+            path (str): Pfad der angefragten Adresse.
+        """
         if path in FILES:
             name, content_type = FILES[path]
             return self._send(200, (UI / name).read_bytes(), content_type)
@@ -66,7 +78,13 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(404, {'error': 'Nicht gefunden.'})
 
     def _post(self, path):
-        # A foreign website can send a plain form to localhost, but not JSON without the browser asking first.
+        """Nimmt Token, Chatfragen, Antworten und Labelwechsel entgegen.
+
+        Args:
+            path (str): Pfad der angefragten Adresse.
+        """
+        # Eine fremde Webseite kann ein einfaches Formular an localhost senden, JSON aber nur nach
+        # Rückfrage des Browsers.
         if self.headers.get_content_type() != 'application/json':
             return self._json(415, {'error': 'JSON erwartet.'})
         length = int(self.headers.get('Content-Length') or 0)
@@ -90,13 +108,18 @@ class Handler(BaseHTTPRequestHandler):
         return self._json(404, {'error': 'Nicht gefunden.'})
 
     def _respond(self, action):
+        """Prüft die Herkunft, führt die Anfrage aus und übersetzt Fehler in HTTP-Antworten.
+
+        Args:
+            action (Callable): _get oder _post.
+        """
         try:
-            # Refuse other host names, so no website can reach this server through its own DNS name.
+            # Andere Servernamen ablehnen, damit keine Webseite diesen Server über einen eigenen DNS-Namen erreicht.
             if self.headers.get('Host') not in {f'{name}:{self.server.server_port}' for name in ('127.0.0.1', 'localhost')}:
                 return self._json(403, {'error': 'Nur lokal erreichbar.'})
             return action(urlsplit(self.path).path)
         except ConnectionError:
-            return None  # the browser closed the page meanwhile
+            return None  # der Browser hat die Seite inzwischen geschlossen
         except Outdated as error:
             return self._json(409, {'error': str(error)})
         except AccessError as error:
@@ -105,9 +128,23 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(400, {'error': 'Die Anfrage oder die Antwort der Quelle ist nicht auswertbar.'})
 
     def _json(self, status, data):
+        """Schickt Daten als JSON.
+
+        Args:
+            status (int): HTTP-Status.
+            data (dict): Die Daten.
+        """
         self._send(status, json.dumps(data, ensure_ascii=False).encode(), 'application/json')
 
     def _send(self, status, body, content_type, policy=PAGE_POLICY):
+        """Schickt eine Antwort mit den Kopfzeilen, die den Browser absichern.
+
+        Args:
+            status (int): HTTP-Status.
+            body (bytes): Inhalt.
+            content_type (str): Art des Inhalts, zum Beispiel "text/html".
+            policy (str): Regeln, was die Seite laden und ausführen darf.
+        """
         self.send_response(status)
         self.send_header('Content-Type', content_type + '; charset=utf-8')
         self.send_header('Content-Length', str(len(body)))
@@ -118,9 +155,23 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
     def log_message(self, *args):
-        pass  # keep the terminal quiet
+        """Unterdrückt die übliche Zeile je Anfrage im Terminal.
+
+        Args:
+            *args (Any): Angaben der Standardbibliothek; hier ohne Bedeutung.
+        """
+        pass  # das Terminal ruhig halten
 
 
 def create_server(workspace, port):
+    """Baut den Server für ein Fachprojekt.
+
+    Args:
+        workspace (Workspace): Das Fachprojekt.
+        port (int): Port auf 127.0.0.1.
+
+    Returns:
+        ThreadingHTTPServer: Der noch nicht gestartete Server.
+    """
     handler = type('BoundHandler', (Handler,), {'workspace': workspace, 'chat': Chat(workspace)})
     return ThreadingHTTPServer(('127.0.0.1', port), handler)

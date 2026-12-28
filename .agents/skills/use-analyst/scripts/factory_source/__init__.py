@@ -1,9 +1,20 @@
-"""Source-independent access to Requirement sources (GitLab, GitHub Issues, Linear).
+"""Einheitlicher Zugriff auf Requirement-Quellen (GitLab, GitHub Issues, Linear).
 
-The Factory only speaks its own small model (see model.py). Everything that is
-specific to one tracker lives in exactly one connector module. Which connector a
-product project uses is written in its factory-source.json (see config.py).
+Die Factory kennt nur ihr eigenes kleines Modell (model.py). Alles, was nur für einen
+Tracker gilt, steht in genau einem Connector-Modul. Welchen Connector ein Fachprojekt
+verwendet, steht in seiner factory-source.json (config.py).
 
-Only the Python standard library is used, so the helper runs in any product
-checkout without extra packages.
+So greifen die Module ineinander:
+
+    cli.py       nimmt einen Befehl entgegen
+    registry.py  sucht den passenden Connector und verbindet ihn
+    config.py    liest factory-source.json
+    common.py    liest den Token, prüft Texte, kennt die Phasenlabels
+    base.py      gemeinsame Schnittstelle aller Connectoren
+    github.py, gitlab.py, linear.py   je ein Tracker
+    model.py     Feature, Kommentar, Verfasser
+    ticket.py    Aufbau der Issue-Beschreibung
+
+Verwendet wird nur die Standardbibliothek von Python. So läuft der Helfer in jedem
+Fachprojekt, ohne dass jemand Pakete installieren muss.
 """

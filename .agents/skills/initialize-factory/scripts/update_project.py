@@ -1,5 +1,11 @@
 #!/usr/bin/env python3
-"""Plan/apply a three-way update of an existing Factory binding."""
+"""Hebt ein bereits angebundenes Fachprojekt auf eine neuere Factory-Version.
+
+Wie bei der Einrichtung wird erst geplant (plan_update) und nur mit --apply geschrieben
+(apply aus initialize_project.py). Die Feature-Vorlage wird dabei dreifach verglichen:
+alter Factory-Stand, neuer Factory-Stand und Fassung des Projekts. So bleiben eigene
+Anpassungen erhalten; überschneiden sich Änderungen, bricht das Skript ohne Änderung ab.
+"""
 from __future__ import annotations
 
 import argparse
@@ -20,6 +26,20 @@ TEMPLATE_KEY = 'Feature-Vorlage'
 
 
 def replace_row(text: str, key: str, value: str, insert_after: str | None = None) -> str:
+    """Ersetzt den Wert einer Tabellenzeile in factory.md oder fügt die Zeile ein.
+
+    Args:
+        text (str): Inhalt von factory.md.
+        key (str): Inhalt der ersten Spalte.
+        value (str): Neuer Wert der zweiten Spalte.
+        insert_after (str | None): Schlüssel der Zeile, hinter der eine fehlende Zeile entsteht.
+
+    Returns:
+        str: Der geänderte Text.
+
+    Raises:
+        ValueError: Wenn die Zeile oder die Einfügestelle fehlt oder mehrfach vorkommt.
+    """
     pattern = re.compile(r'^(\|\s*' + re.escape(key) + r'\s*\|\s*)([^|]*)(\|.*)$', re.M)
     matches = list(pattern.finditer(text))
     if len(matches) == 1:
@@ -35,10 +55,25 @@ def replace_row(text: str, key: str, value: str, insert_after: str | None = None
 
 
 def merge_template(current: str, previous: str, new: str) -> str:
+    """Führt die Vorlage des Projekts mit der neuen Fassung der Factory zusammen.
+
+    Args:
+        current (str): Fassung im Fachprojekt.
+        previous (str): Fassung der bisher gebundenen Factory-Version.
+        new (str): Fassung der neuen Factory-Version.
+
+    Returns:
+        str: Die zusammengeführte Vorlage.
+
+    Raises:
+        ValueError: Wenn sich eigene und neue Änderungen überschneiden.
+    """
+    # Drei einfache Fälle zuerst: nichts zu tun, oder das Projekt hat die Vorlage nie angepasst.
     if current.rstrip() == new.rstrip() or previous.rstrip() == new.rstrip():
         return current
     if current.rstrip() == previous.rstrip():
         return new
+    # Beide Seiten haben geändert: git merge-file führt die Texte zusammen wie bei einem Merge.
     with tempfile.TemporaryDirectory(prefix='factory-template-merge-') as name:
         paths = [Path(name) / part for part in ('project.md', 'previous.md', 'new.md')]
         for path, content in zip(paths, (current, previous, new)):
@@ -51,6 +86,20 @@ def merge_template(current: str, previous: str, new: str) -> str:
 
 
 def plan_update(project: Path, factory: Path, revision: str, url: str) -> dict:
+    """Rechnet die Aktualisierung aus, ohne etwas zu schreiben.
+
+    Args:
+        project (Path): Wurzelordner des Fachprojekts.
+        factory (Path): Lokaler Checkout des Factory-Repositorys.
+        revision (str): Gewünschte Factory-Version.
+        url (str): URL der Quelle; muss zur vorhandenen Bindung passen.
+
+    Returns:
+        dict: Wie bei plan(): geplante Änderungen und Prüfsummen aller beteiligten Dateien.
+
+    Raises:
+        ValueError: Wenn die Bindung nicht passt, das Ziel kein Nachfolger ist oder etwas im Weg steht.
+    """
     project, factory = project.resolve(), factory.resolve()
     if project == factory:
         raise ValueError('Aktualisierung nur im Fachprojekt, nicht im Methodenrepository.')
@@ -71,6 +120,7 @@ def plan_update(project: Path, factory: Path, revision: str, url: str) -> dict:
         raise ValueError('Versionierte Factory-Bindung beziehungsweise Zielreferenz ist ungültig.')
     previous_commit = git(factory, 'rev-parse', '--verify', f'{old}^{{commit}}')
     target_commit = git(factory, 'rev-parse', '--verify', f'{revision}^{{commit}}')
+    # Nur vorwärts: Die neue Version muss auf der bisher gebundenen aufbauen.
     ancestry = subprocess.run(['git', '-C', str(factory), 'merge-base', '--is-ancestor', previous_commit, target_commit],
                               capture_output=True)
     if ancestry.returncode:
@@ -81,6 +131,7 @@ def plan_update(project: Path, factory: Path, revision: str, url: str) -> dict:
     active = table_value(config, TEMPLATE_KEY)
     if active is not None and active not in CANDIDATES:
         raise ValueError('Nicht unterstützter aktiver Vorlagenpfad; bestehenden Pfad zuerst abgleichen.')
+    # Ältere factory.md nennen die aktive Vorlage nicht; dann aus den vorhandenen Dateien ableiten.
     if active is None:
         existing = [name for name, path in paths.items() if path.exists()]
         matching = [name for name in existing if paths[name].read_text().rstrip() in (previous.rstrip(), new.rstrip())]
@@ -93,6 +144,7 @@ def plan_update(project: Path, factory: Path, revision: str, url: str) -> dict:
     target = paths[active]
     current = target.read_text() if target.exists() else None
     merged = merge_template(current, previous, new) if current is not None else new
+    # factory.md auf den neuen Commit umstellen und fehlende Zeilen ergänzen.
     updated_config = replace_row(config, COMMIT_KEY, target_commit)
     updated_config = replace_row(updated_config, TEMPLATE_KEY, active, insert_after=COMMIT_KEY)
     access_key = 'Lesbarer Factory-Checkout oder anderer geprüfter Lesezugang'
@@ -113,10 +165,11 @@ def plan_update(project: Path, factory: Path, revision: str, url: str) -> dict:
     plan_source(project, url, new, changes, ui_preserved, source_conflicts)
     claude_preserved = []
     if (project / 'AGENTS.md').exists():
-        # Projects initialized before CLAUDE.md support get the @AGENTS.md import now.
+        # Projekte aus der Zeit vor der Unterstützung von CLAUDE.md bekommen den Verweis auf AGENTS.md jetzt.
         plan_claude_entry(project, changes, claude_preserved, source_conflicts)
     if source_conflicts:
         raise ValueError(source_conflicts[0])
+    # Alle beteiligten Dateien überwachen: apply() bricht ab, wenn sich eine davon noch ändert.
     watched = {'factory.md': config_path, **paths}
     watched.update({name: safe_target(project, name) for name in (*ui_preserved, *changes)})
     watched.update({name: safe_target(project, name) for name in claude_preserved
@@ -129,7 +182,12 @@ def plan_update(project: Path, factory: Path, revision: str, url: str) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Wertet die Kommandozeile aus und gibt den Plan oder das Ergebnis als JSON aus.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei einem Fehler.
+    """
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project-root', type=Path, required=True)
     parser.add_argument('--project-url', required=True)
     parser.add_argument('--factory-root', type=Path, required=True)

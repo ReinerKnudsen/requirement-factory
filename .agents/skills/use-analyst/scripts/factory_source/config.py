@@ -1,17 +1,17 @@
-"""factory-source.json: which source a product project uses. Written by the initializer.
+"""Liest und schreibt factory-source.json: die Quelle, die ein Fachprojekt verwendet.
 
-Example for GitHub:
+Die Datei legt initialize_project.py an. Beispiel für GitHub:
 
     {"version": 1, "connector": "github",
      "url": "https://github.com/acme/webshop",
      "credentials": {"file": ".env.analyst", "token": "GITHUB_ANALYST_TOKEN"},
      "engine": "claude"}
 
-"engine" names the AI that runs the workers (claude, codex or mistral). Missing means codex,
-which is what every project used before the choice existed.
+"engine" nennt die KI, mit der die Worker laufen (claude, codex oder mistral). Fehlt die Angabe,
+gilt codex; das haben alle Projekte verwendet, bevor es die Auswahl gab.
 
-No secret ever goes into this file, only the name of the variable in .env.analyst.
-JSON instead of YAML because the helper must run with the Python standard library only.
+In dieser Datei steht nie ein Geheimnis, nur der Name der Variablen in .env.analyst.
+Sie ist JSON und nicht YAML, weil der Helfer mit der Standardbibliothek auskommen muss.
 """
 from __future__ import annotations
 
@@ -31,13 +31,19 @@ DEFAULT_ENGINE = 'codex'
 
 @dataclass(frozen=True)
 class SourceConfig:
+    """Der Inhalt von factory-source.json als Objekt; token ist nur der Variablenname."""
     connector: str
     url: str
     token: str
-    repository: str | None = None   # Git remote; needed where the source is not a Git host (Linear)
-    engine: str = DEFAULT_ENGINE    # which AI runs the workers for this project
+    repository: str | None = None   # Git-Remote; nötig, wenn die Quelle kein Git-Host ist (Linear)
+    engine: str = DEFAULT_ENGINE    # KI, mit der die Worker dieses Projekts laufen
 
     def to_json(self):
+        """Erzeugt den Text für factory-source.json.
+
+        Returns:
+            str: JSON mit Zeilenumbruch am Ende.
+        """
         data = {'version': 1, 'connector': self.connector, 'url': self.url,
                 'credentials': {'file': ENV_NAME, 'token': self.token}}
         if self.repository:
@@ -47,6 +53,14 @@ class SourceConfig:
 
 
 def guess_connector(url):
+    """Leitet die Art der Quelle aus der Adresse ab.
+
+    Args:
+        url (str): Webadresse der Quelle.
+
+    Returns:
+        str: "linear", "github" oder für alle anderen Server "gitlab".
+    """
     host = (urlsplit(url).hostname or '').lower()
     if host == 'linear.app':
         return 'linear'
@@ -56,12 +70,37 @@ def guess_connector(url):
 
 
 def checked_engine(engine):
+    """Prüft den Namen der KI.
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+
+    Returns:
+        str: Der unveränderte Name.
+
+    Raises:
+        AccessError: Wenn die KI unbekannt ist.
+    """
     if engine not in ENGINES:
         raise AccessError(f'{CONFIG_NAME}: engine ist {", ".join(ENGINES)}.')
     return engine
 
 
 def build(url, connector=None, repository=None, engine=DEFAULT_ENGINE):
+    """Baut eine neue Bindung aus den Angaben der Einrichtung.
+
+    Args:
+        url (str): Webadresse der Quelle.
+        connector (str | None): Art der Quelle; None leitet sie aus der URL ab.
+        repository (str | None): Git-URL des Fachprojekts; nur für Linear nötig.
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+
+    Returns:
+        SourceConfig: Die geprüfte Bindung.
+
+    Raises:
+        AccessError: Wenn eine Angabe unbekannt ist oder fehlt.
+    """
     connector = connector or guess_connector(url)
     if connector not in DEFAULT_TOKENS:
         raise AccessError(f'Unbekannte Quelle {connector}; erlaubt sind {", ".join(DEFAULT_TOKENS)}.')
@@ -72,6 +111,17 @@ def build(url, connector=None, repository=None, engine=DEFAULT_ENGINE):
 
 
 def parse(text):
+    """Liest den Text von factory-source.json und prüft jede Angabe.
+
+    Args:
+        text (str): Inhalt der Datei.
+
+    Returns:
+        SourceConfig: Die geprüfte Bindung.
+
+    Raises:
+        AccessError: Wenn der Inhalt nicht zum erwarteten Aufbau passt.
+    """
     try:
         data = json.loads(text)
     except ValueError:
@@ -97,6 +147,17 @@ def parse(text):
 
 
 def load(root):
+    """Lädt factory-source.json aus einem Fachprojekt.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+
+    Returns:
+        SourceConfig: Die geprüfte Bindung.
+
+    Raises:
+        AccessError: Wenn die Datei fehlt oder ungültig ist.
+    """
     path = Path(root) / CONFIG_NAME
     if not path.is_file():
         raise AccessError(f'{CONFIG_NAME} fehlt im Fachprojekt; Factory-Initialisierung ausführen.')

@@ -1,4 +1,8 @@
-"""The bound product project and the RE's personal access to its source."""
+"""Das Fachprojekt aus Sicht der Klärungs-UI, mit dem persönlichen Zugang des RE.
+
+Die Klasse Workspace ist die Schaltstelle: Der Webserver (server.py) fragt nur sie. Sie holt
+Issues aus der Quelle, PBIs aus Git (pbis.py) und wertet den Dialog aus (dialog.py).
+"""
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
@@ -24,11 +28,18 @@ REVIEW = 'RE-Umfang-zur-Sichtung'
 
 
 class Outdated(AccessError):
-    """The feature changed since the RE last looked."""
+    """Das Feature hat sich geändert, seit der RE es zuletzt gesehen hat."""
 
 
 def token_page(cfg):
-    """The page of the source that creates a personal token, filled in as far as the source allows."""
+    """Bildet die Adresse, unter der man einen persönlichen Token anlegt, soweit möglich vorausgefüllt.
+
+    Args:
+        cfg (SourceConfig): Bindung des Projekts.
+
+    Returns:
+        str: Die URL.
+    """
     url = urlsplit(cfg.url)
     if cfg.connector == 'github':
         owner = url.path.strip('/').split('/')[0]
@@ -39,7 +50,14 @@ def token_page(cfg):
 
 
 def split_body(body):
-    """(what people wrote, current draft of the Factory)"""
+    """Trennt die Beschreibung in das Anliegen der Menschen und den Entwurf der Factory.
+
+    Args:
+        body (str | None): Beschreibung des Issues.
+
+    Returns:
+        tuple[str, str]: Anliegen und Entwurf.
+    """
     body = body or ''
     draft = draft_of(body)
     if draft is None:
@@ -50,7 +68,17 @@ def split_body(body):
 
 
 def keep_out_of_git(root, name):
-    """Ignore a local file through .git/info/exclude, so the product repository needs no commit for it."""
+    """Lässt Git eine lokale Datei ignorieren, ohne dass dafür ein Commit nötig ist.
+
+    Der Eintrag kommt in .git/info/exclude; diese Datei gilt nur auf diesem Rechner.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        name (str): Datei oder Ordner.
+
+    Raises:
+        AccessError: Wenn der Ordner kein Git-Checkout ist.
+    """
     if git_check(root, 'check-ignore', '-q', '--', name).returncode == 0:
         return
     found = git_check(root, 'rev-parse', '--git-path', 'info/exclude')
@@ -63,7 +91,18 @@ def keep_out_of_git(root, name):
 
 
 class Workspace:
+    """Das gebundene Fachprojekt und der Zugang des RE zu seiner Quelle."""
+
     def __init__(self, root, transport=None):
+        """Lädt die Bindung und verbindet sich, falls schon ein persönlicher Token hinterlegt ist.
+
+        Args:
+            root (Path): Wurzelordner des Fachprojekts.
+            transport (Callable | None): Ersatz für die Netzwerkschicht, zum Beispiel in Tests.
+
+        Raises:
+            AccessError: Wenn die Quelle nicht unterstützt wird oder der Zugang nicht nutzbar ist.
+        """
         self.root = Path(root).resolve()
         self.config = source_config.load(self.root)
         if self.config.connector not in PERSONAL_TOKENS:
@@ -72,17 +111,24 @@ class Workspace:
         self.pbi_reader = PbiReader(self.root)
         self.lock = threading.Lock()
         self.source = None
-        self.dialogs = {}  # issue number -> (feature, dialog); re-read only when the issue version changes
+        self.dialogs = {}  # Issue-Nummer -> (Feature, Dialog); neu gelesen wird nur, wenn sich der Stand des Issues ändert
         self.token_rejected = False
         if (self.root / PERSONAL_ENV_NAME).exists():
             try:
                 self.source = open_source_as_person(self.root, self.config, transport)[1]
             except TokenRejected:
-                self.token_rejected = True  # the page then asks for a new one
+                self.token_rejected = True  # die Seite fragt dann nach einem neuen
 
-    # --- access -----------------------------------------------------------
+    # --- Zugang -----------------------------------------------------------
     def save_token(self, token):
-        """Check the token against the source, then keep it in .env.re of this checkout only."""
+        """Prüft den Token an der Quelle und speichert ihn nur in .env.re dieses Checkouts.
+
+        Args:
+            token (str): Persönlicher Token des RE.
+
+        Raises:
+            AccessError: Wenn der Token ungültig oder der des Bots ist.
+        """
         token = token.strip()
         if not token or any(c.isspace() for c in token):
             raise AccessError('Bitte genau einen Token ohne Leerzeichen einfügen.')
@@ -100,18 +146,36 @@ class Workspace:
             self.source, self.dialogs, self.token_rejected = source, {}, False
 
     def _bot_token(self):
+        """Liest den Token des Bots, um eine Verwechslung zu erkennen.
+
+        Returns:
+            str | None: Der Token oder None.
+        """
         try:
             return local_token(self.root, self.config.token)
         except AccessError:
-            return None  # no bot access on this computer
+            return None  # auf diesem Rechner gibt es keinen Bot-Zugang
 
     def connected(self):
+        """Liefert die Verbindung des RE.
+
+        Returns:
+            Connector: Die Verbindung.
+
+        Raises:
+            AccessError: Wenn noch kein Zugang eingerichtet ist.
+        """
         if self.source is None:
             raise AccessError('Noch kein persönlicher Zugang eingerichtet.')
         return self.source
 
-    # --- reading ----------------------------------------------------------
+    # --- Lesen ------------------------------------------------------------
     def overview(self):
+        """Stellt die Startseite zusammen: Projekt, Zugang und alle offenen Features.
+
+        Returns:
+            dict: Daten für den Browser; ohne Zugang die Angaben, um ihn einzurichten.
+        """
         try:
             issues = self.source.open_issues() if self.source else None
         except TokenRejected:
@@ -129,11 +193,19 @@ class Workspace:
         workflow = self.root / ACTIONS_WORKFLOW
         text = workflow.read_text(encoding='utf-8') if workflow.is_file() else ''
         return {**result, 'starts_automatically': bool(text),
-                'review_comment_starts': REVIEW in text,  # older workflows ignore comments in this phase
+                'review_comment_starts': REVIEW in text,  # ältere Workflows übergehen Kommentare in dieser Phase
                 'startable': [{'ref': f.ref, 'title': f.title, 'version': f.version} for f in sorted(waiting, key=lambda f: f.ref)],
                 'features': sorted(entries, key=lambda e: e['ref'])}
 
     def _dialog(self, feature):
+        """Wertet den Dialog eines Features aus und merkt sich das Ergebnis bis zur nächsten Änderung.
+
+        Args:
+            feature (Feature): Das Feature.
+
+        Returns:
+            dict: Ergebnis von read_dialog.
+        """
         with self.lock:
             known = self.dialogs.get(feature.ref)
         if known and known[0].version == feature.version:
@@ -144,13 +216,25 @@ class Workspace:
         return dialog
 
     def feature(self, ref):
+        """Stellt alles zu einem Feature zusammen: Anliegen, Entwurf, Phase und Dialog.
+
+        Args:
+            ref (int): Nummer des Feature-Issues.
+
+        Returns:
+            dict: Daten für den Browser.
+        """
         feature = self.connected().feature(ref)
         request, draft = split_body(feature.body)
         return {'ref': feature.ref, 'title': feature.title, 'url': feature.url, 'phase': feature.phase,
                 'next_phase': next_phase(feature.phase) if feature.phase else None, 'version': feature.version, 'request': request, 'draft': draft, **self._dialog(feature)}
 
     def knowledge(self):
-        """Everything the overarching chat may read: all open issues with drafts, dialogs, PBIs and models."""
+        """Sammelt alles, was der übergreifende Chat lesen darf.
+
+        Returns:
+            dict: Fachmodelle sowie je Feature Entwurf, Dialog und PBIs.
+        """
         features = sorted(map(self.connected().to_feature, self.source.open_issues()), key=lambda f: f.ref)
         with ThreadPoolExecutor(max_workers=4) as pool:
             dialogs = list(pool.map(self._dialog, features))
@@ -161,21 +245,67 @@ class Workspace:
             for f, d in zip(features, dialogs)]}
 
     def pbis(self, ref):
-        found = self.pbi_reader.read(ref, self.connected().feature(ref).phase)  # fetches all branches
+        """Liest die PBIs eines Features und den bisherigen Verbrauch.
+
+        Args:
+            ref (int): Nummer des Feature-Issues.
+
+        Returns:
+            dict: Dateien, Stand und Verbrauch.
+        """
+        found = self.pbi_reader.read(ref, self.connected().feature(ref).phase)  # holt alle Branches
         return {**found, 'usage': usage.total(usage.of_feature(usage.entries(self.root), ref))}
 
     def ui(self, ref):
+        """Liest, welche Seiten der UI-Entwurf eines Features hat.
+
+        Args:
+            ref (int): Nummer des Feature-Issues.
+
+        Returns:
+            dict: Dateien und Stand.
+        """
         return self.pbi_reader.ui(ref, self.connected().feature(ref).phase)
 
     def ui_page(self, ref, commit, name):
+        """Liest eine Seite eines UI-Entwurfs.
+
+        Args:
+            ref (int): Nummer des Feature-Issues.
+            commit (str): Commit, in dem sie liegt.
+            name (str): Dateiname.
+
+        Returns:
+            str: HTML der Seite.
+        """
         return self.pbi_reader.ui_page(ref, commit, name)
 
     def entries(self, ref):
+        """Liefert die Bedeutung der Kennungen, die in den Texten des Features vorkommen.
+
+        Args:
+            ref (int): Nummer des Feature-Issues.
+
+        Returns:
+            dict: Kennung und Erklärung.
+        """
         return self.pbi_reader.entries(ref, self.connected().feature(ref).phase)
 
-    # --- writing ----------------------------------------------------------
+    # --- Schreiben --------------------------------------------------------
     def answer(self, ref, text, last_seen):
-        """Post one comment as the RE, unless something new arrived that the RE has not seen yet."""
+        """Schreibt einen Kommentar als RE, außer es gibt einen Beitrag, den der RE noch nicht gesehen hat.
+
+        Args:
+            ref (int): Nummer des Feature-Issues.
+            text (str): Text des Kommentars.
+            last_seen (str | None): Kennung des letzten angezeigten Beitrags.
+
+        Returns:
+            dict: Fragen-IDs, die der Text beantwortet.
+
+        Raises:
+            Outdated: Wenn inzwischen etwas Neues da ist.
+        """
         source = self.connected()
         contributions = source.contributions(ref)
         newest = max(contributions, key=lambda c: c.created_at, default=None)
@@ -189,7 +319,20 @@ class Workspace:
         return {'question_ids': question_ids(text)}
 
     def set_phase(self, ref, target, version):
-        """Set the RE's next phase label, but only on the state the RE has seen."""
+        """Setzt das nächste Phasenlabel des RE, aber nur auf dem Stand, den er gesehen hat.
+
+        Args:
+            ref (int): Nummer des Feature-Issues.
+            target (str): Gewünschtes Label.
+            version (str): Angezeigter Stand des Issues.
+
+        Returns:
+            dict: Leer; die Seite lädt danach neu.
+
+        Raises:
+            Outdated: Wenn sich das Issue geändert hat.
+            AccessError: Wenn der Schritt nicht erlaubt ist oder noch Fragen offen sind.
+        """
         source = self.connected()
         issue = source.show(ref)
         if issue.get('state') != 'opened':

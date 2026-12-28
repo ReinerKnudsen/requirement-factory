@@ -1,12 +1,15 @@
 #!/usr/bin/env python3
-"""Check on this computer whether everything for the local starter is in place.
+"""Prüft auf diesem Rechner, ob alles für den lokalen Starter (watch) bereit ist.
 
-Run it in the folder of the product project. It starts no AI and changes nothing in the
-source. Example of its output:
+Aufruf im Ordner des Fachprojekts. Es startet keine KI und ändert nichts in der Quelle.
+Beispiel für die Ausgabe:
 
     ok      Python 3.12
-    ok      Projektbot: Rolle reicht zum Mergen
-    FEHLT   Codex-Anmeldung: Bitte einmal „codex login“ ausführen.
+    FEHLT   KI-Programm: Bitte einmal „codex login“ ausführen.
+    ok      Merge durch den Bot: Rolle reicht zum Mergen
+
+Die Prüfungen stehen als Tabelle in STEPS. Jede ist eine Methode der Klasse Check: Sie gibt bei
+Erfolg einen kurzen Text zurück und wirft sonst Problem mit einem Hinweis, was zu tun ist.
 """
 from __future__ import annotations
 
@@ -19,9 +22,9 @@ import sys
 
 SKILL_SCRIPTS = Path(__file__).resolve().parents[1] / '.agents/skills/use-analyst/scripts'
 OLDEST_PYTHON = (3, 10)
-OUTSIDE = 'https://example.com'  # any server that is not on the list of a worker
+OUTSIDE = 'https://example.com'  # irgendein Server, der nicht auf der Liste eines Workers steht
 
-# Runs inside the sandbox of a worker: the same accesses a worker needs, and one it must not have.
+# Läuft in der Sandbox eines Workers: versucht die nötigen Zugriffe und einen, der scheitern muss.
 PROBE = '''
 import subprocess, sys, urllib.request
 helper, root, shared, outside = sys.argv[1:]
@@ -40,10 +43,20 @@ step('outside', lambda: urllib.request.urlopen(outside, timeout=10))
 
 
 class Problem(Exception):
-    """Something is missing; the text says what to do about it."""
+    """Etwas fehlt; der Text sagt, was zu tun ist."""
 
 
 def run(*command, cwd=None, timeout=90):
+    """Führt ein Programm aus; ein Start- oder Zeitfehler gilt als Exitcode 1.
+
+    Args:
+        *command (str): Programm mit Argumenten.
+        cwd (Path | None): Arbeitsordner.
+        timeout (int): Höchstdauer in Sekunden.
+
+    Returns:
+        CompletedProcess: Exitcode und Ausgabe.
+    """
     try:
         return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout,
                               stdin=subprocess.DEVNULL)
@@ -52,13 +65,26 @@ def run(*command, cwd=None, timeout=90):
 
 
 class Check:
-    """Holds what the steps find out, because later steps build on earlier ones."""
+    """Führt die einzelnen Prüfungen aus und merkt sich, was spätere Schritte brauchen."""
 
     def __init__(self, root):
+        """Beginnt ohne Bindung und ohne Bot; beides ermitteln die ersten Schritte.
+
+        Args:
+            root (Path): Wurzelordner des Fachprojekts.
+        """
         self.root = root
         self.cfg = self.bot = None
 
     def project(self):
+        """Prüft, dass der Ordner ein angebundenes und über HTTPS geklontes Git-Projekt ist.
+
+        Returns:
+            str: URL der Quelle.
+
+        Raises:
+            Problem: Wenn das nicht so ist.
+        """
         from factory_source import config
         top = run('git', '-C', str(self.root), 'rev-parse', '--show-toplevel')
         if top.returncode:
@@ -72,6 +98,14 @@ class Check:
         return self.cfg.url
 
     def git_access(self):
+        """Prüft, dass Git den Server erreicht und Name und E-Mail-Adresse kennt.
+
+        Returns:
+            str: Bestätigung.
+
+        Raises:
+            Problem: Wenn Anmeldung oder Angaben fehlen.
+        """
         if run('git', '-C', str(self.root), 'ls-remote', 'origin', 'HEAD').returncode:
             raise Problem('Git kommt nicht an das Projekt. Bitte in diesem Ordner einmal „git fetch“ ausführen und anmelden.')
         author = run('git', '-C', str(self.root), 'config', 'user.email').stdout.strip()
@@ -80,22 +114,51 @@ class Check:
         return 'Lesen klappt, Name und E-Mail-Adresse sind gesetzt'
 
     def bot_access(self):
+        """Meldet sich als Projektbot an.
+
+        Returns:
+            str: Bestätigung.
+        """
         from factory_source import registry
         self.cfg, self.bot = registry.open_source(self.root, self.cfg)
         return 'angemeldet'
 
     def bot_merge(self):
+        """Prüft, dass der Bot in den Hauptbranch mergen darf.
+
+        Returns:
+            str: Bestätigung.
+
+        Raises:
+            Problem: Wenn seine Rolle nicht reicht.
+        """
         if hasattr(self.bot, 'may_merge') and not self.bot.may_merge():
             raise Problem('Der Bot darf nicht in den Hauptbranch mergen. Den Bot mit der Rolle Maintainer anlegen.')
         return 'Rolle reicht zum Mergen' if hasattr(self.bot, 'may_merge') else 'für diese Quelle nicht prüfbar'
 
     def labels(self):
+        """Prüft, dass alle Phasenlabels angelegt sind.
+
+        Returns:
+            str: Bestätigung.
+
+        Raises:
+            Problem: Wenn Labels fehlen.
+        """
         missing = self.bot.missing_labels() if hasattr(self.bot, 'missing_labels') else []
         if missing:
             raise Problem(f'Es fehlen: {", ".join(missing)}. Die Factory-Einrichtung des Projekts legt sie an.')
         return 'vollständig' if hasattr(self.bot, 'missing_labels') else 'für diese Quelle nicht prüfbar'
 
     def person(self):
+        """Prüft den persönlichen Zugang des RE; daraus ergibt sich, wessen Issues watch bearbeitet.
+
+        Returns:
+            str: Benutzername.
+
+        Raises:
+            Problem: Wenn der Zugang fehlt.
+        """
         from factory_source import common, registry
         try:
             user = registry.open_source_as_person(self.root, self.cfg)[1].user
@@ -104,6 +167,14 @@ class Check:
         return user.get('username') or user.get('login')
 
     def engine(self):
+        """Prüft, dass die Programme aller verwendeten KIs installiert sind und Codex angemeldet ist.
+
+        Returns:
+            str: Versionen der Programme.
+
+        Raises:
+            Problem: Wenn ein Programm oder die Anmeldung bei Codex fehlt.
+        """
         import factory_engine as engines
         import factory_models as models
         found = []
@@ -117,6 +188,14 @@ class Check:
         return ', '.join(found)
 
     def models(self):
+        """Prüft die Modelltabelle.
+
+        Returns:
+            str: Verwendete Modelle und gegebenenfalls ein Hinweis, dass die Tabelle geprüft werden sollte.
+
+        Raises:
+            ValueError: Wenn die Tabelle Lücken hat oder ein Anbieter nicht erlaubt ist.
+        """
         import factory_models as models
         engine = self.cfg.engine
         table = models.check(self.root, engine, engine)
@@ -125,7 +204,14 @@ class Check:
         return ', '.join(used) + (f'. Hinweis: {due}' if due else '')
 
     def sandbox(self):
-        """The worker's own sandbox, tried without a worker."""
+        """Probiert die Sandbox eines Codex-Workers aus, ohne einen Worker zu starten.
+
+        Returns:
+            str: Was Worker erreichen und dürfen.
+
+        Raises:
+            Problem: Wenn ein nötiger Zugriff scheitert oder ein verbotener gelingt.
+        """
         import factory_engine as engines
         if self.cfg.engine != 'codex':
             return 'nur für Codex nötig'
@@ -146,7 +232,14 @@ class Check:
         return f'Worker erreichen nur {", ".join(hosts)} und können committen; {push}'
 
     def connections(self):
-        """MCP servers of the personal configuration would also be open to every worker."""
+        """Prüft, dass keine persönlichen MCP-Anbindungen für Worker offenstehen.
+
+        Returns:
+            str: "keine" oder der Hinweis, dass die Prüfung nur für Codex nötig ist.
+
+        Raises:
+            Problem: Wenn Anbindungen aktiv sind oder die Liste nicht lesbar ist.
+        """
         if self.cfg.engine != 'codex':
             return 'nur für Codex nötig'
         found = run('codex', 'mcp', 'list', '--json')
@@ -160,7 +253,7 @@ class Check:
         return 'keine'
 
 
-# (title, method, may the following steps still run after a failure)
+# (Titel, Methode, dürfen die weiteren Schritte nach einem Fehler noch laufen)
 STEPS = (
     ('Projekt', 'project', False),
     ('Git-Zugang', 'git_access', True),
@@ -176,7 +269,15 @@ STEPS = (
 
 
 def check(root, say=print):
-    """Run all steps; True if nothing is missing."""
+    """Führt alle Prüfungen der Reihe nach aus.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        say (Callable): Ausgabe je Zeile; ohne Angabe print.
+
+    Returns:
+        bool: True, wenn nichts fehlt.
+    """
     sys.path.insert(0, str(SKILL_SCRIPTS))
     from factory_source.common import AccessError
     checks, complete = Check(root), True
@@ -193,6 +294,14 @@ def check(root, say=print):
 
 
 def main(argv=None):
+    """Wertet die Kommandozeile aus, prüft und nennt das Ergebnis.
+
+    Args:
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+
+    Returns:
+        int: Exitcode: 0, wenn alles bereit ist, sonst 1.
+    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project-root', type=Path, default=Path.cwd(), help='Ordner des Fachprojekts; ohne Angabe der aktuelle')
     args = parser.parse_args(argv)

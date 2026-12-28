@@ -1,5 +1,14 @@
 #!/usr/bin/env python3
-"""Clarification UI on localhost for the product project in the current folder (standard library only)."""
+"""Startet die Klärungs-UI für das Fachprojekt im aktuellen Ordner.
+
+Die Klärungs-UI ist eine Webseite auf dem eigenen Rechner. Der RE sieht dort Fragen, Annahmen,
+PBIs und UI-Entwürfe seiner Features und antwortet unter seinem eigenen Namen. Dieses Skript
+startet nur den Server und öffnet den Browser; die Logik liegt im Ordner klaerung/.
+
+Beispiel:
+
+    python3 <factory>/scripts/factory_klaerung.py --project-root .
+"""
 from __future__ import annotations
 
 import argparse
@@ -15,7 +24,15 @@ from klaerung.server import create_server  # noqa: E402
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Prüft den Ordner, startet den Server und läuft bis Strg+C.
+
+    Args:
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+
+    Returns:
+        int: Exitcode: 0 nach dem Beenden, 2, wenn der Start nicht möglich ist.
+    """
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project-root', type=Path, default=Path.cwd(), help='Fachrepo; Standard: aktueller Ordner')
     parser.add_argument('--port', type=int, default=8770)
     parser.add_argument('--no-browser', action='store_true', help='Browser nicht automatisch öffnen')

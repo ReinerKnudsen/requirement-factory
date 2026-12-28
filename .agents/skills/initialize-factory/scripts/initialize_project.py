@@ -1,5 +1,16 @@
 #!/usr/bin/env python3
-"""Plan/apply the local, non-destructive part of a Factory initialization."""
+"""Bindet ein Fachprojekt an die Factory: legt die nötigen Dateien an, ohne Vorhandenes zu ändern.
+
+Ablauf in zwei Schritten:
+
+1. plan() rechnet aus, welche Dateien neu entstehen (changes), welche schon passen (preserved)
+   und wo etwas Vorhandenes im Weg steht (conflicts). Dabei wird nichts geschrieben.
+2. apply() schreibt die geplanten Dateien, aber nur mit --apply und nur ohne Konflikte.
+
+Angelegt werden unter anderem factory.md (Bindung an eine feste Factory-Version),
+factory-source.json (Quelle), Abschnitte in AGENTS.md und CLAUDE.md, die Feature-Vorlage,
+der Ordner ui-design/ und für GitHub der Actions-Workflow.
+"""
 from __future__ import annotations
 
 import argparse
@@ -39,12 +50,35 @@ Claude Code liest von sich aus nur `CLAUDE.md`. Die folgende Zeile bindet
 
 
 def git(root: Path, *args: str) -> str:
+    """Führt einen Git-Befehl aus und liefert seine Ausgabe.
+
+    Args:
+        root (Path): Ordner des Repositorys.
+        *args (str): Git-Befehl mit Argumenten.
+
+    Returns:
+        str: Ausgabe ohne Leerraum am Rand.
+
+    Raises:
+        CalledProcessError: Wenn Git einen Fehler meldet.
+    """
     return subprocess.check_output(
         ['git', '-C', str(root), *args], text=True, stderr=subprocess.PIPE
     ).strip()
 
 
 def checked_url(value: str) -> str:
+    """Prüft eine Projekt-URL.
+
+    Args:
+        value (str): Eingegebene URL.
+
+    Returns:
+        str: Die URL ohne Schrägstrich am Ende.
+
+    Raises:
+        ValueError: Wenn sie unvollständig ist oder Zugangsdaten, Query oder Fragment enthält.
+    """
     parsed = urlsplit(value)
     if parsed.scheme not in ('https', 'http', 'ssh') or not parsed.hostname:
         raise ValueError('Projekt-URL muss eine vollständige URL der Requirement-Quelle sein.')
@@ -56,10 +90,29 @@ def checked_url(value: str) -> str:
 
 
 def cell(value: str) -> str:
+    """Macht einen Wert tauglich für eine Zelle einer Markdown-Tabelle.
+
+    Args:
+        value (str): Beliebiger Wert.
+
+    Returns:
+        str: Einzeiliger Text mit maskierten senkrechten Strichen.
+    """
     return str(value).replace('|', r'\|').replace('\n', ' ').replace('\r', ' ')
 
 
 def table_value(text: str, key: str) -> str | None:
+    """Liest den Wert einer Zeile aus einer Markdown-Tabelle mit den Spalten Schlüssel und Wert.
+
+    Beispiel: "| Feature-Vorlage | a.md | |" liefert für "Feature-Vorlage" den Wert "a.md".
+
+    Args:
+        text (str): Markdown-Text.
+        key (str): Inhalt der ersten Spalte.
+
+    Returns:
+        str | None: Inhalt der zweiten Spalte oder None.
+    """
     for line in text.splitlines():
         columns = line.split('|')
         if len(columns) >= 4 and columns[1].strip() == key:
@@ -68,11 +121,32 @@ def table_value(text: str, key: str) -> str | None:
 
 
 def source_url(text: str) -> str | None:
-    """Newer factory.md calls the row Requirement-Quelle; older ones GitLab-Arbeitsprojekt."""
+    """Liest die URL der Quelle aus factory.md.
+
+    Neuere Dateien nennen die Zeile "Requirement-Quelle", ältere "GitLab-Arbeitsprojekt".
+
+    Args:
+        text (str): Inhalt von factory.md.
+
+    Returns:
+        str | None: Die URL oder None.
+    """
     return table_value(text, 'Requirement-Quelle') or table_value(text, 'GitLab-Arbeitsprojekt')
 
 
 def safe_target(root: Path, relative: str) -> Path:
+    """Prüft, dass ein Zielpfad eine normale Datei im Projekt ist oder werden kann.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        relative (str): Pfad innerhalb des Projekts.
+
+    Returns:
+        Path: Der vollständige Pfad.
+
+    Raises:
+        ValueError: Wenn der Pfad über einen symbolischen Link führt oder keine Datei ist.
+    """
     target = root / relative
     for part in (target, *target.parents):
         if part == root:
@@ -91,7 +165,16 @@ WORKFLOW_TEMPLATE = 'templates/github-re-analyst.yml'
 
 
 def workflow_text(factory: Path, commit: str, token: str) -> str | None:
-    """The Actions workflow that starts the Analyst on RE-Eingang; None for factory versions without it."""
+    """Erzeugt den Actions-Workflow, der den Analysten bei RE-Eingang startet.
+
+    Args:
+        factory (Path): Lokaler Checkout des Factory-Repositorys.
+        commit (str): Factory-Commit, aus dem Vorlagen gelesen werden.
+        token (str): Name der Token-Variablen, nicht ihr Wert.
+
+    Returns:
+        str | None: Inhalt der Workflow-Datei oder None, wenn diese Factory-Version keinen hat.
+    """
     if not git(factory, 'ls-tree', '--name-only', commit, '--', WORKFLOW_TEMPLATE):
         return None
     text = git(factory, 'show', f'{commit}:{WORKFLOW_TEMPLATE}')
@@ -99,12 +182,27 @@ def workflow_text(factory: Path, commit: str, token: str) -> str | None:
 
 
 def secret_name(token: str) -> str:
-    """GitHub refuses secret names that start with GITHUB_, so every secret gets the prefix FACTORY_."""
+    """Bildet den Namen des GitHub-Secrets.
+
+    GitHub verbietet Secret-Namen, die mit GITHUB_ beginnen. Deshalb bekommt jeder den Vorsatz FACTORY_.
+
+    Args:
+        token (str): Name der Token-Variablen.
+
+    Returns:
+        str: Zum Beispiel "FACTORY_GITHUB_ANALYST_TOKEN".
+    """
     return f'FACTORY_{token}'
 
 
 def source_config():
-    """factory_source ships with the sibling skill use-analyst, in the repo and when installed."""
+    """Lädt factory_source.config aus dem Nachbar-Skill use-analyst.
+
+    Beide Skills liegen im Repository und nach der Installation nebeneinander.
+
+    Returns:
+        ModuleType: Das Modul config.
+    """
     if str(ANALYST_SCRIPTS) not in sys.path:
         sys.path.insert(0, str(ANALYST_SCRIPTS))
     from factory_source import config
@@ -113,7 +211,24 @@ def source_config():
 
 def plan_source(project: Path, url: str, template: str, changes: dict, preserved: list, conflicts: list,
                 connector: str | None = None, engine: str | None = None, workflow=None) -> None:
-    """factory-source.json, .env.analyst.example and the .gitignore entry; existing files are kept."""
+    """Plant factory-source.json, .env.analyst.example, den Eintrag in .gitignore und die GitHub-Dateien.
+
+    Vorhandene Dateien bleiben erhalten; eine abweichende Quellenbindung wird als Konflikt gemeldet.
+
+    Args:
+        project (Path): Wurzelordner des Fachprojekts.
+        url (str): URL der Quelle.
+        template (str): Text der Feature-Vorlage.
+        changes (dict[str, str]): Sammelt geplante Dateien: Pfad und neuer Inhalt. Wird hier ergänzt.
+        preserved (list[str]): Sammelt Dateien, die unverändert bleiben. Wird hier ergänzt.
+        conflicts (list[str]): Sammelt Hindernisse in Worten. Wird hier ergänzt.
+        connector (str | None): Art der Quelle; None leitet sie aus der URL ab.
+        engine (str | None): Gewünschte KI; None nimmt die Voreinstellung.
+        workflow (Callable | None): Liefert zum Namen der Token-Variablen den Text des Workflows.
+
+    Raises:
+        ValueError: Wenn die Angaben zur Quelle nicht gültig sind.
+    """
     config = source_config()
     connector = connector or config.guess_connector(url)
     repository = None
@@ -123,7 +238,7 @@ def plan_source(project: Path, url: str, template: str, changes: dict, preserved
             checked_url(repository)
     try:
         wanted = config.build(url, connector, repository, engine or config.DEFAULT_ENGINE)
-    except Exception as error:  # AccessError from the analyst package
+    except Exception as error:  # AccessError aus dem Paket des Analysten
         raise ValueError(str(error)) from None
     target = safe_target(project, config.CONFIG_NAME)
     if target.exists():
@@ -148,6 +263,7 @@ def plan_source(project: Path, url: str, template: str, changes: dict, preserved
                                            '# .env.analyst niemals committen; diese Beispieldatei enthält keinen Wert.\n'
                                            f'{token}=\n')
     ignore = safe_target(project, '.gitignore')
+    # .gitignore nur um eine Zeile ergänzen, damit der Token nie im Repository landet.
     existing = ignore.read_text() if ignore.exists() else ''
     if '.env.analyst' in (line.strip() for line in existing.splitlines()):
         preserved.append('.gitignore')
@@ -170,15 +286,22 @@ def plan_source(project: Path, url: str, template: str, changes: dict, preserved
 
 
 def plan_claude_entry(project: Path, changes: dict, preserved: list, conflicts: list) -> None:
-    """Claude Code reads CLAUDE.md, not AGENTS.md; an @AGENTS.md import there shows it the Factory entry.
+    """Plant den Eintrag in CLAUDE.md, über den Claude Code die Regeln aus AGENTS.md findet.
 
-    Independent of the engine, because people may open the product repo with either tool.
-    An existing CLAUDE.md keeps its content; only a marked block is appended.
+    Claude Code liest CLAUDE.md, nicht AGENTS.md. Der Eintrag ist unabhängig von der gewählten KI,
+    weil Menschen das Projekt mit beiden Werkzeugen öffnen können. Eine vorhandene CLAUDE.md behält
+    ihren Inhalt; es kommt nur ein markierter Abschnitt dazu.
+
+    Args:
+        project (Path): Wurzelordner des Fachprojekts.
+        changes (dict[str, str]): Sammelt geplante Dateien: Pfad und neuer Inhalt. Wird hier ergänzt.
+        preserved (list[str]): Sammelt Dateien, die unverändert bleiben. Wird hier ergänzt.
+        conflicts (list[str]): Sammelt Hindernisse in Worten. Wird hier ergänzt.
     """
     link = project / CLAUDE_FILE
     if link.is_symlink():
         if link.resolve() == (project / 'AGENTS.md').resolve():
-            preserved.append(CLAUDE_FILE)  # CLAUDE.md is AGENTS.md, nothing to add
+            preserved.append(CLAUDE_FILE)  # CLAUDE.md ist bereits AGENTS.md, es fehlt nichts
         else:
             conflicts.append('CLAUDE.md: symbolischer Link, der nicht auf AGENTS.md zeigt; zuerst prüfen')
         return
@@ -197,11 +320,23 @@ UI_FILES = ('README.md', 'vorlagen/README.md', 'entwuerfe/README.md')
 
 def plan_ui_workspace(project: Path, factory: Path, commit: str,
                       config: str, changes: dict, preserved: list) -> None:
-    """Install missing scaffolding only; preserve all existing project material."""
+    """Plant fehlende Dateien des Ordners ui-design/; vorhandenes Material bleibt unberührt.
+
+    Args:
+        project (Path): Wurzelordner des Fachprojekts.
+        factory (Path): Lokaler Checkout des Factory-Repositorys.
+        commit (str): Factory-Commit, aus dem Vorlagen gelesen werden.
+        config (str): Inhalt von factory.md; darin kann ein anderer Ordner festgelegt sein.
+        changes (dict[str, str]): Sammelt geplante Dateien: Pfad und neuer Inhalt. Wird hier ergänzt.
+        preserved (list[str]): Sammelt Dateien, die unverändert bleiben. Wird hier ergänzt.
+
+    Raises:
+        ValueError: Wenn der Ordner außerhalb des Projekts liegt oder die Vorlage unvollständig ist.
+    """
     prefix = 'templates/ui-design/'
     available = git(factory, 'ls-tree', '-r', '--name-only', commit, '--', prefix).splitlines()
     if not available:
-        return  # Historical pinned versions have no UI workspace definition.
+        return  # Ältere gebundene Versionen kennen keinen UI-Arbeitsbereich.
     raw = table_value(config, 'UI-Design-Arbeitsverzeichnis')
     directory = raw.strip() if raw else 'ui-design/'
     root = Path(directory)
@@ -221,6 +356,25 @@ def plan_ui_workspace(project: Path, factory: Path, commit: str,
 
 def plan(project: Path, factory: Path, revision: str, url: str, context: dict, connector: str | None = None,
          engine: str | None = None) -> dict:
+    """Rechnet die gesamte Einrichtung aus, ohne etwas zu schreiben.
+
+    Args:
+        project (Path): Wurzelordner des Fachprojekts.
+        factory (Path): Lokaler Checkout des Factory-Repositorys.
+        revision (str): Factory-Version, zum Beispiel ein Tag oder Commit.
+        url (str): URL der Quelle.
+        context (dict): Bekannte Angaben zum Projekt, zum Beispiel "res" (Requirements Engineers) und
+            "po" (Product Owner).
+        connector (str | None): Art der Quelle; None leitet sie aus der URL ab.
+        engine (str | None): Gewünschte KI; None nimmt die Voreinstellung.
+
+    Returns:
+        dict: changes, preserved und conflicts sowie "expected": Prüfsummen der Dateien, wie sie beim
+        Planen aussahen.
+
+    Raises:
+        ValueError: Wenn Projekt, Version oder Angaben nicht passen.
+    """
     project, factory = project.resolve(), factory.resolve()
     if project == factory:
         raise ValueError('Initialisierung nur im Fachprojekt, nicht im Methodenrepository.')
@@ -231,11 +385,12 @@ def plan(project: Path, factory: Path, revision: str, url: str, context: dict, c
     commit = git(factory, 'rev-parse', '--verify', f'{revision}^{{commit}}')
     url = checked_url(url)
     factory_url = git(factory, 'remote', 'get-url', 'origin')
-    # Reject credential-bearing URLs rather than recording them in a project file.
+    # URLs mit Zugangsdaten ablehnen, statt sie in eine Projektdatei zu schreiben.
     if '://' in factory_url:
         checked_url(factory_url)
     template = git(factory, 'show', f'{commit}:.gitlab/issue_templates/Feature.md') + '\n'
     config = git(factory, 'show', f'{commit}:templates/factory-projekt.md') + '\n'
+    # Platzhalter der Vorlage factory-projekt.md durch die Angaben dieses Projekts ersetzen.
     values = {
         '<URL des Methodenrepositorys>': factory_url,
         '<vollständige Commit-ID; bei Änderung bewusst aktualisieren>': commit,
@@ -254,6 +409,7 @@ def plan(project: Path, factory: Path, revision: str, url: str, context: dict, c
         if key not in config:
             raise ValueError(f'Projektvorlage unterstützt erwartetes Feld nicht: {key}')
         config = config.replace(key, cell(value))
+    # 1. factory.md: neu anlegen oder prüfen, ob die vorhandene Bindung dieselbe ist.
     changes, conflicts, preserved = {}, [], []
     config_path = safe_target(project, 'factory.md')
     if config_path.exists():
@@ -264,6 +420,8 @@ def plan(project: Path, factory: Path, revision: str, url: str, context: dict, c
             preserved.append('factory.md')
     else:
         changes['factory.md'] = config
+    # 2. Feature-Vorlage: Eine abweichende Vorlage des Projekts wird nie überschrieben. Die der
+    # Factory bekommt dann einen eigenen Dateinamen.
     configured_template = table_value(config_path.read_text(), 'Feature-Vorlage') if config_path.exists() else None
     template_name = configured_template or '.gitlab/issue_templates/Feature.md'
     allowed_templates = ('.gitlab/issue_templates/Feature.md', '.gitlab/issue_templates/Feature-Factory.md')
@@ -271,7 +429,7 @@ def plan(project: Path, factory: Path, revision: str, url: str, context: dict, c
         raise ValueError('Nicht unterstützter aktiver Vorlagenpfad; bestehenden Pfad zuerst abgleichen.')
     target = safe_target(project, template_name)
     if configured_template:
-        # An explicitly bound template may legitimately contain project customizations.
+        # Eine ausdrücklich gebundene Vorlage darf Anpassungen des Projekts enthalten.
         if target.exists():
             preserved.append(template_name)
         else:
@@ -287,6 +445,7 @@ def plan(project: Path, factory: Path, revision: str, url: str, context: dict, c
                 preserved.append(template_name)
         else:
             changes[template_name] = template
+    # 3. AGENTS.md: Abschnitt zwischen den Markierungen BEGIN und END anhängen.
     agents = safe_target(project, 'AGENTS.md')
     existing = agents.read_text() if agents.exists() else ''
     if BEGIN in existing or END in existing:
@@ -300,6 +459,7 @@ def plan(project: Path, factory: Path, revision: str, url: str, context: dict, c
                 preserved.append('AGENTS.md')
     else:
         changes['AGENTS.md'] = existing.rstrip() + ('\n\n' if existing.strip() else '') + BLOCK
+    # 4. Die übrigen Bestandteile planen ihre Dateien selbst und tragen sie in changes ein.
     plan_claude_entry(project, changes, preserved, conflicts)
     plan_ui_workspace(project, factory, commit, config_path.read_text() if config_path.exists() else config, changes, preserved)
     plan_source(project, url, template, changes, preserved, conflicts, connector, engine,
@@ -311,6 +471,17 @@ def plan(project: Path, factory: Path, revision: str, url: str, context: dict, c
 
 
 def apply(result: dict) -> None:
+    """Schreibt die geplanten Dateien.
+
+    Vorher wird für jede Datei geprüft, ob sie noch so aussieht wie beim Planen. Jede Datei entsteht
+    zuerst unter einem vorläufigen Namen und wird dann umbenannt, damit nie eine halbe Datei liegen bleibt.
+
+    Args:
+        result (dict): Ergebnis von plan() oder plan_update().
+
+    Raises:
+        ValueError: Wenn es Konflikte gibt oder eine Datei inzwischen geändert wurde.
+    """
     if result['conflicts']:
         raise ValueError('Lokale Konflikte vor Änderungen auflösen.')
     root = Path(result['project'])
@@ -330,7 +501,12 @@ def apply(result: dict) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Wertet die Kommandozeile aus und gibt den Plan oder das Ergebnis als JSON aus.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei Konflikten oder Fehlern.
+    """
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project-root', required=True, type=Path)
     parser.add_argument('--project-url', required=True, help='GitLab-Projekt, GitHub-Repository oder Linear-Team')
     parser.add_argument('--source', choices=('gitlab', 'github', 'linear'), help='Sonst aus der URL abgeleitet')
@@ -353,7 +529,7 @@ def main() -> int:
         print(json.dumps(report, ensure_ascii=False, indent=2))
         return 2 if result['conflicts'] else 0
     except (ValueError, OSError, subprocess.CalledProcessError) as error:
-        # Do not print commands or subprocess stderr, which could contain remote credentials.
+        # Weder Befehle noch die Fehlerausgabe zeigen; darin könnten Zugangsdaten des Remotes stehen.
         print(json.dumps({'error': str(error) if isinstance(error, ValueError) else type(error).__name__}, ensure_ascii=False))
         return 2
 

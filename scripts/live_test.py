@@ -1,17 +1,16 @@
 #!/usr/bin/env python3
-"""Live test of a Requirement source (GitLab, GitHub or Linear) from your own computer.
+"""Probiert den Zugriff auf eine Quelle (GitHub, GitLab oder Linear) Schritt für Schritt von Hand aus.
 
-Runs the analyst's source access by hand, step by step, against a real test
-project, so a person can watch every change in the tracker. Only the Python
-standard library is used.
+Das Skript führt die Zugriffe des Analysten einzeln an einem echten Testprojekt aus, sodass man jede
+Änderung im Tracker mitverfolgen kann. Eine KI läuft dabei nicht. Es genügt die Standardbibliothek.
 
     python3 scripts/live_test.py setup  --project-root ~/prf --url https://github.com/<org>/prf
     python3 scripts/live_test.py scan   --project-root ~/prf
     python3 scripts/live_test.py run    --project-root ~/prf --issue 1
     python3 scripts/live_test.py dialog --project-root ~/prf --issue 1
 
-The token is asked for once (input hidden), written to .env.analyst with mode
-600 and never printed.
+Der Token wird einmal abgefragt (die Eingabe bleibt unsichtbar), mit den Dateirechten 600 in
+.env.analyst gespeichert und nie ausgegeben.
 """
 from __future__ import annotations
 
@@ -38,10 +37,20 @@ QUESTION = 'F1.1: (Live-Test) Wer soll das Ergebnis dieses Features als Erstes n
 
 
 def say(text=''):
+    """Gibt eine Zeile sofort aus.
+
+    Args:
+        text (str): Die Zeile.
+    """
     print(text, flush=True)
 
 
 def ensure_ignored(root):
+    """Trägt .env.analyst in .gitignore ein, falls der Eintrag fehlt.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+    """
     ignore = root / '.gitignore'
     lines = ignore.read_text(encoding='utf-8').splitlines() if ignore.exists() else []
     if ENV_NAME not in lines:
@@ -50,6 +59,15 @@ def ensure_ignored(root):
 
 
 def ensure_token(root, variable):
+    """Fragt den Token ab und speichert ihn; eine vorhandene Datei bleibt unverändert.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        variable (str): Name der Variablen in .env.analyst.
+
+    Raises:
+        AccessError: Wenn kein Token eingegeben wird.
+    """
     env = root / ENV_NAME
     if env.exists():
         say(f'- {ENV_NAME} ist schon da, wird nicht verändert.')
@@ -64,6 +82,11 @@ def ensure_token(root, variable):
 
 
 def ensure_github_labels(bot):
+    """Legt fehlende Phasenlabels auf GitHub an.
+
+    Args:
+        bot (Connector): Verbindung zur Requirement-Quelle mit den Rechten des Projektbots.
+    """
     existing = {label['name'] for label in bot.call('GET', bot.prefix + 'labels?per_page=100')}
     for name in PHASES:
         if name not in existing:
@@ -72,6 +95,14 @@ def ensure_github_labels(bot):
 
 
 def setup(args):
+    """Richtet das Testprojekt ein: Quelle, Token und Labels.
+
+    Args:
+        args (Namespace): Ausgewertete Kommandozeile.
+
+    Raises:
+        AccessError: Wenn der Ordner kein Git-Checkout ist oder die URL fehlt.
+    """
     root = Path(args.project_root).expanduser().resolve()
     if subprocess.run(['git', '-C', str(root), 'rev-parse'], capture_output=True).returncode:
         raise AccessError(f'{root} ist kein Git-Checkout.')
@@ -96,6 +127,11 @@ def setup(args):
 
 
 def scan(args):
+    """Zeigt, welche Issues der Dispatcher jetzt starten würde.
+
+    Args:
+        args (Namespace): Ausgewertete Kommandozeile.
+    """
     _, bot = registry.open_source(Path(args.project_root).expanduser().resolve())
     found = list(bot.candidates(args.since))
     say(json.dumps({'since': args.since, 'candidates': found}, ensure_ascii=False))
@@ -104,6 +140,11 @@ def scan(args):
 
 
 def run(args):
+    """Spielt den Beginn einer Analyse durch: lesen, Phase setzen, Entwurf schreiben, Frage stellen.
+
+    Args:
+        args (Namespace): Ausgewertete Kommandozeile.
+    """
     _, bot = registry.open_source(Path(args.project_root).expanduser().resolve())
     feature = bot.feature(args.issue)
     say(f'1. Gelesen: "{feature.title}", Phase {feature.phase}')
@@ -119,6 +160,11 @@ def run(args):
 
 
 def dialog(args):
+    """Zeigt den Dialog eines Issues so, wie die Factory ihn versteht.
+
+    Args:
+        args (Namespace): Ausgewertete Kommandozeile.
+    """
     _, bot = registry.open_source(Path(args.project_root).expanduser().resolve())
     summary = bot.summary(args.issue)
     feature = summary['feature']
@@ -130,6 +176,14 @@ def dialog(args):
 
 
 def main(argv=None):
+    """Wertet die Kommandozeile aus und führt den gewählten Schritt aus.
+
+    Args:
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 1 bei einem Fehler.
+    """
     today = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0).isoformat()
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     sub = parser.add_subparsers(dest='command', required=True)

@@ -1,8 +1,16 @@
 #!/usr/bin/env python3
-"""Analyst access to the product project's Requirement source, as named in factory-source.json.
+"""Der "Bothelfer": Darüber lesen und schreiben alle Worker in den Issues des Fachprojekts.
 
-  python3 analyst_source.py --project-root <checkout> check
-  python3 analyst_source.py --project-root <checkout> dialog 12
+Welche Quelle (GitHub, GitLab oder Linear) gemeint ist, steht in factory-source.json.
+Der Token kommt aus .env.analyst und wird nie ausgegeben. Das Ergebnis ist immer genau
+ein JSON-Objekt, damit eine KI es zuverlässig auswerten kann.
+
+Diese Datei ist nur der Einstieg. Alle Befehle stehen in factory_source/cli.py.
+
+Beispiele:
+
+    python3 analyst_source.py --project-root <checkout> check       Zugang prüfen
+    python3 analyst_source.py --project-root <checkout> dialog 12   Feature 12 samt Kommentaren lesen
 """
 from __future__ import annotations
 

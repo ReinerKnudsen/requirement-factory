@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Entry point for the github source with an explicit --project-url, like analyst_gitlab.py.
+"""Zugriff des Analysten auf GitHub Issues, wenn die Projekt-URL ausdrücklich mitgegeben wird.
 
-Prefer analyst_source.py, which reads the source from factory-source.json.
+Dieses Skript enthält selbst keine Logik. Es verbindet nur drei Teile:
 """
 from __future__ import annotations
 
@@ -24,16 +24,49 @@ TOKEN_KEY = 'GITHUB_ANALYST_TOKEN'
 
 
 def local_token(root, key=TOKEN_KEY):
+    """Liest den Token des Bots aus .env.analyst.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        key (str): Name der Variablen in .env.analyst.
+
+    Returns:
+        str: Der Tokenwert.
+
+    Raises:
+        AccessError: Wenn die Datei fehlt, nicht geschützt ist oder keinen eindeutigen Wert enthält.
+    """
     return _local_token(root, key)
 
 
 class _Here:
-    """This script's current names, read at call time (tests may replace Transport)."""
+    """Reicht die Namen dieses Skripts (Analyst, Transport, ...) an legacy_main weiter.
+
+    Die Namen werden erst beim Zugriff nachgeschlagen. Dadurch können Tests zum Beispiel
+    Transport durch eine Attrappe ersetzen, die nicht ins Netz geht.
+    """
+
     def __getattr__(self, name):
+        """Schlägt einen Namen in diesem Skript nach.
+
+        Args:
+            name (str): Gesuchter Name, zum Beispiel "Transport".
+
+        Returns:
+            object: Das, was in diesem Skript gerade unter dem Namen steht.
+        """
         return globals()[name]
 
 
 def main(argv=None):
+    """Führt einen Befehl der Kommandozeile aus.
+
+    Args:
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei einem Fehler.
+    """
     return legacy_main(_Here(), argv, __doc__.splitlines()[0])
 
 

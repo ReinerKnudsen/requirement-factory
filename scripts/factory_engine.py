@@ -1,10 +1,16 @@
-"""Which AI runs a worker, and how it is started without a person at the keyboard.
+"""Startet die passende KI ohne einen Menschen an der Tastatur.
 
-The dispatcher builds one prompt and hands it to an engine on stdin. Everything that
-differs between Claude, Codex and Mistral lives here
-(Mistral Vibe additionally has its wrapper, factory_vibe.py), so the rest of the factory stays the same.
+Der Dispatcher baut einen Prompt und übergibt ihn über die Standardeingabe. Alles, worin sich
+Claude, Codex und Mistral unterscheiden, steht hier (für Mistral Vibe zusätzlich in
+factory_vibe.py). Der Rest der Factory muss die Unterschiede nicht kennen.
 
-Example:
+Drei Arten von Aufrufen:
+
+- command: ein Worker, der in seinem Ordner lesen, schreiben und committen darf
+- chat_command: der Chat der Klärungs-UI, der nur lesen darf
+- text_command: der Junior Engineer, der nur den Prompt kennt und keine Werkzeuge hat
+
+Beispiel:
 
     >>> command('claude', Path('/w/prf'), extra_dirs=[Path('/factory')])[:2]
     ['claude', '-p']
@@ -18,54 +24,86 @@ import sys
 from urllib.parse import urlsplit
 
 ENGINES = ('codex', 'claude', 'mistral')
-# The program each engine needs on the computer.
+# Dieses Programm braucht jede KI auf dem Rechner.
 PROGRAMS = {'codex': 'codex', 'claude': 'claude', 'mistral': 'vibe'}
 
-# Variables that tell a CLI it already runs inside a session of itself. A worker
-# started from such a session must not think it is a nested sub-session.
+# An diesen Variablen erkennt ein Programm, dass es schon in einer eigenen Sitzung läuft. Ein
+# Worker, der aus so einer Sitzung startet, darf sich nicht für eine Untersitzung halten.
 SESSION_MARKERS = ('CODEX_THREAD_ID', 'CODEX_TURN_ID', 'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT')
 
-# Credentials each engine reads. In GitHub Actions an unset secret arrives as an empty
-# string; an empty ANTHROPIC_API_KEY would hide a valid CLAUDE_CODE_OAUTH_TOKEN.
+# Zugangsdaten, die die KIs lesen. In GitHub Actions kommt ein fehlendes Secret als leerer Text
+# an; ein leerer ANTHROPIC_API_KEY würde ein gültiges CLAUDE_CODE_OAUTH_TOKEN verdecken.
 CREDENTIALS = ('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'CODEX_API_KEY', 'OPENAI_API_KEY', 'MISTRAL_API_KEY')
 
 
 def checked(engine):
+    """Prüft den Namen der KI.
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+
+    Returns:
+        str: Der unveränderte Name.
+
+    Raises:
+        ValueError: Wenn die KI unbekannt ist.
+    """
     if engine not in ENGINES:
         raise ValueError(f'Unbekannte Engine {engine}; erlaubt sind {", ".join(ENGINES)}.')
     return engine
 
 
-# Where a source answers its API, if that is not the host of its web page.
+# Hier antwortet die API einer Quelle, falls das nicht der Server ihrer Webseite ist.
 API_HOSTS = {'github.com': 'api.github.com', 'linear.app': 'api.linear.app'}
 
 
 def hosts_of(*urls):
-    """The servers a worker needs: those of the source and of the git remote.
+    """Ermittelt die Server, die ein Worker braucht: die der Quelle und des Git-Remotes.
 
-    Example: 'https://gitlab.example.org/team/shop' -> ['gitlab.example.org']
+    Beispiel: 'https://gitlab.example.org/team/shop' ergibt ['gitlab.example.org'].
+
+    Args:
+        *urls (str): Adressen von Quelle und Remote.
+
+    Returns:
+        list[str]: Servernamen, sortiert.
     """
     hosts = {urlsplit(url).hostname for url in urls} - {None}
     return sorted(hosts | {API_HOSTS[host] for host in hosts if host in API_HOSTS})
 
 
 def git_folders(folder):
-    """(.git folder shared by all worktrees, the one of this worktree); equal in a plain checkout."""
+    """Findet die beiden .git-Ordner eines Worktrees; in einem einfachen Checkout sind sie gleich.
+
+    Args:
+        folder (Path): Arbeitsordner des Workers.
+
+    Returns:
+        tuple[Path, Path]: Gemeinsamer Ordner aller Worktrees und Ordner dieses Worktrees.
+    """
     found = subprocess.check_output(['git', '-C', str(folder), 'rev-parse', '--path-format=absolute',
                                      '--git-common-dir', '--git-dir'], text=True).splitlines()
     return Path(found[0]).resolve(), Path(found[1]).resolve()
 
 
 def codex_access(folder, hosts):
-    """Codex settings for an unattended worker: what it may write and which servers it may reach.
+    """Baut die Einstellungen, die festlegen, was ein Codex-Worker darf.
 
-    Without them Codex keeps the network off and .git read-only, so a worker could neither read
-    its issue nor commit. Allowed are the worktree, git commits and `hosts`; customer data cannot
-    go anywhere else. Nothing leaves the sandbox on request, because nobody is there to decide.
+    Ohne sie sperrt Codex das Netz und schreibt nicht in .git; ein Worker könnte dann weder sein
+    Issue lesen noch committen. Erlaubt sind der Worktree, Git-Commits und die Server aus hosts.
+    Kundendaten können so nirgendwo anders hin. Ausnahmen auf Nachfrage gibt es nicht, weil niemand
+    da ist, der entscheiden könnte.
+
+    Args:
+        folder (Path): Arbeitsordner des Workers.
+        hosts (Iterable[str]): Server, die der Worker erreichen darf.
+
+    Returns:
+        list[str]: Argumente der Form -c name=wert.
     """
     shared, own = git_folders(folder)
     rules = {str(shared): 'write', str(own): 'write'}
-    # Whoever changes these decides which programs git runs later, outside the sandbox.
+    # Wer diese Dateien ändert, bestimmt, welche Programme Git später außerhalb der Sandbox ausführt.
     for path in (shared / 'hooks', shared / 'config', own / 'commondir', own / 'gitdir'):
         if path.exists():
             rules[str(path)] = 'read'
@@ -78,7 +116,7 @@ def codex_access(folder, hosts):
         f'{profile}.extends': '":workspace"',
         f'{profile}.filesystem': toml_table(rules),
         f'{profile}.network.enabled': 'true',
-        # A company server often has an internal address; the list of hosts stays the limit.
+        # Ein Firmenserver hat oft eine interne Adresse; die Grenze bleibt die Liste der Server.
         f'{profile}.network.allow_local_binding': 'true',
         f'{profile}.network.domains': toml_table({host: 'allow' for host in hosts}),
     }
@@ -86,29 +124,61 @@ def codex_access(folder, hosts):
 
 
 def toml_table(values):
+    """Schreibt ein Dictionary als einzeilige TOML-Tabelle.
+
+    Beispiel: {"a": "write"} ergibt '{"a"="write"}'.
+
+    Args:
+        values (dict): Schlüssel und Werte.
+
+    Returns:
+        str: Die Tabelle.
+    """
     quoted = (f'{json.dumps(k, ensure_ascii=False)}={json.dumps(v, ensure_ascii=False)}' for k, v in values.items())
     return '{' + ','.join(quoted) + '}'
 
 
 def model_options(engine, choice):
-    """The options that select model and effort; none without a choice (factory_models.Choice)."""
+    """Bildet die Argumente für Modell und Aufwand (für Codex und Claude).
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+        choice (factory_models.Choice | None): Modell und Aufwand; None nimmt die Voreinstellung der KI.
+
+    Returns:
+        list[str]: Argumente; leer, wenn nichts gewählt ist.
+    """
     if choice is None:
         return []
     if checked(engine) == 'codex':
         return ['--model', choice.model, '-c', f'model_reasoning_effort="{choice.effort}"']
-    # Claude Code changes to the fallback by itself if the model is overloaded or gone.
+    # Claude Code wechselt von selbst zum Ersatzmodell, wenn das Modell überlastet oder nicht mehr da ist.
     fallback = ['--fallback-model', choice.fallback] if choice.fallback else []
     return ['--model', choice.model, '--effort', choice.effort, *fallback]
 
 
-# Mistral Vibe has no search tool of its own, so a worker may also look around with these.
-# Vibe checks their arguments: no file outside the folder, no find -delete or -exec, no grep -r.
+# Mistral Vibe hat kein eigenes Suchwerkzeug; damit darf sich ein Worker auch umsehen.
+# Vibe prüft die Argumente: keine Datei außerhalb des Ordners, kein find -delete oder -exec, kein grep -r.
 MISTRAL_SEARCH = ('ls', 'cat', 'grep', 'head', 'wc', 'find')
-# Thinking levels Mistral knows: Large 4 takes low, medium, high; Small 4 only high.
+# Denkstufen, die Mistral kennt: Large 4 nimmt low, medium und high; Small 4 nur high.
 MISTRAL_EFFORTS = {'xhigh': 'high', 'max': 'high'}
 
 
 def mistral(kind, choice, tools=(), commands=(), extra_dirs=(), trust=False, session=None):
+    """Bildet die Befehlszeile für factory_vibe.py, die Hülle um Mistral Vibe.
+
+    Args:
+        kind (str): Art der Arbeit: "worker", "chat" oder "text".
+        choice (factory_models.Choice | None): Modell und Aufwand; None nimmt die Voreinstellung der KI.
+        tools (Iterable[str]): Erlaubte Werkzeuge; ohne Angabe keines.
+        commands (Iterable[str]): Programme, die die Shell ausführen darf.
+        extra_dirs (Iterable[Path]): Weitere Ordner, auf die der Worker zugreifen darf.
+        trust (bool): True lässt Vibe die Regeln des Projekts (AGENTS.md) lesen.
+        session (str | None): Kennung eines Gesprächs, das fortgesetzt wird.
+
+    Returns:
+        list[str]: Programm mit Argumenten.
+    """
     args = [sys.executable, str(Path(__file__).with_name('factory_vibe.py')), '--kind', kind]
     if choice:
         args += ['--model', choice.model, '--thinking', MISTRAL_EFFORTS.get(choice.effort, choice.effort)]
@@ -126,15 +196,26 @@ def mistral(kind, choice, tools=(), commands=(), extra_dirs=(), trust=False, ses
 
 
 def command(engine, folder, extra_dirs=(), hosts=(), choice=None):
-    """The command line that runs one worker in `folder` and reads its prompt from stdin."""
+    """Bildet die Befehlszeile für einen Worker, der in seinem Ordner arbeitet.
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+        folder (Path): Arbeitsordner des Workers.
+        extra_dirs (Iterable[Path]): Weitere Ordner, auf die der Worker zugreifen darf.
+        hosts (Iterable[str]): Server, die der Worker erreichen darf.
+        choice (factory_models.Choice | None): Modell und Aufwand; None nimmt die Voreinstellung der KI.
+
+    Returns:
+        list[str]: Programm mit Argumenten; der Prompt kommt über die Standardeingabe.
+    """
     if checked(engine) == 'codex':
         return ['codex', 'exec', *model_options(engine, choice), *codex_access(folder, hosts), '--cd', str(folder), '--json', '-']
     if engine == 'mistral':
-        # Like Claude: edits inside the worktree, shell for the bot helper, git and looking around.
+        # Wie bei Claude: Änderungen im Worktree, Shell für Bothelfer, Git und zum Umsehen.
         return mistral('worker', choice, tools=('read_file', 'write_file', 'edit', 'bash'),
                        commands=('python3', 'git', *MISTRAL_SEARCH), extra_dirs=extra_dirs, trust=True)
-    # Claude: edits inside the worktree are allowed, shell use only for the bot helper
-    # (python3) and git. Every other tool request is refused, nobody is there to approve it.
+    # Claude: Änderungen im Worktree sind erlaubt, die Shell nur für den Bothelfer (python3) und Git.
+    # Alles andere wird abgelehnt, weil niemand da ist, der es freigeben könnte.
     args = ['claude', '-p', '--output-format', 'stream-json', '--verbose',
             '--permission-mode', 'acceptEdits',
             '--allowedTools', 'Bash(python3:*)', 'Bash(git:*)']
@@ -145,9 +226,17 @@ def command(engine, folder, extra_dirs=(), hosts=(), choice=None):
 
 
 def chat_command(engine, session=None, choice=None):
-    """The command line that answers one question from the files in the current folder, without changing anything.
+    """Bildet die Befehlszeile für eine Antwort aus den Dateien im aktuellen Ordner, ohne etwas zu ändern.
 
-    The prompt comes from stdin, the answer leaves as JSON lines. `session` continues a conversation.
+    Der Prompt kommt über die Standardeingabe, die Antwort als JSON-Zeilen.
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+        session (str | None): Kennung eines Gesprächs, das fortgesetzt wird.
+        choice (factory_models.Choice | None): Modell und Aufwand; None nimmt die Voreinstellung der KI.
+
+    Returns:
+        list[str]: Programm mit Argumenten.
     """
     if checked(engine) == 'codex':
         resume = ['resume', session] if session else []
@@ -155,7 +244,7 @@ def chat_command(engine, session=None, choice=None):
                 '--json', *resume, '-']
     if engine == 'mistral':
         return mistral('chat', choice, tools=('read_file', 'bash'), commands=MISTRAL_SEARCH, session=session)
-    # Restricted: no shell, no web, no settings or hooks, and no file outside the current folder.
+    # Eingeschränkt: keine Shell, kein Web, keine Einstellungen oder Hooks, keine Datei außerhalb des Ordners.
     resume = ['--resume', session] if session else []
     return ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
             '--restricted', '--strict-mcp-config', '--disable-slash-commands', *model_options(engine, choice),
@@ -163,9 +252,17 @@ def chat_command(engine, session=None, choice=None):
 
 
 def text_command(engine, choice=None):
-    """The command line that answers from the prompt alone: no files, no shell, no tools, no memory.
+    """Bildet die Befehlszeile für eine Antwort allein aus dem Prompt.
 
-    The options for Codex are explained in junior-review.md.
+    Keine Dateien, keine Shell, keine Werkzeuge, kein Gedächtnis. Die Optionen für Codex erklärt
+    junior-review.md.
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+        choice (factory_models.Choice | None): Modell und Aufwand; None nimmt die Voreinstellung der KI.
+
+    Returns:
+        list[str]: Programm mit Argumenten.
     """
     if checked(engine) == 'codex':
         off = ('agents.enabled', 'features.code_mode_host', 'memories.use_memories', 'memories.generate_memories',
@@ -181,7 +278,14 @@ def text_command(engine, choice=None):
 
 
 def environment(base):
-    """A copy of `base` without session markers and without empty credentials."""
+    """Kopiert die Umgebungsvariablen ohne Sitzungskennzeichen und ohne leere Zugangsdaten.
+
+    Args:
+        base (Mapping[str, str]): Ausgangswerte, meist os.environ.
+
+    Returns:
+        dict[str, str]: Die bereinigte Kopie.
+    """
     env = {key: value for key, value in base.items() if key not in SESSION_MARKERS}
     for key in CREDENTIALS:
         if key in env and not env[key].strip():
@@ -190,15 +294,36 @@ def environment(base):
 
 
 def branch_prefix(engine):
-    """Codex branches keep their old name, so running projects see no change."""
+    """Anfang der Branch-Namen des Analysten, zum Beispiel "codex/re-feature-".
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+
+    Returns:
+        str: Der Namensanfang ohne Issue-Nummer.
+    """
     return f'{checked(engine)}/re-feature-'
 
 
 def design_prefix(engine):
-    """Branches of the Requirements Designer, e.g. claude/re-design-12-<event>."""
+    """Anfang der Branch-Namen des Requirements Designers, zum Beispiel "claude/re-design-".
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+
+    Returns:
+        str: Der Namensanfang ohne Issue-Nummer.
+    """
     return f'{checked(engine)}/re-design-'
 
 
 def ui_prefix(engine):
-    """Branches of the UI-Designer, e.g. claude/re-ui-12-<event>."""
+    """Anfang der Branch-Namen des UI-Designers, zum Beispiel "claude/re-ui-".
+
+    Args:
+        engine (str): KI, die arbeitet: "codex", "claude" oder "mistral".
+
+    Returns:
+        str: Der Namensanfang ohne Issue-Nummer.
+    """
     return f'{checked(engine)}/re-ui-'

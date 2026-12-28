@@ -1,3 +1,22 @@
+"""Erzeugt aus playbook.md ein PDF im Layout für das reMarkable.
+
+Anders als die übrigen Skripte braucht es zusätzliche Programme: reportlab (Python-Paket), pandoc und
+die DejaVu-Schriften. Es hat keine main-Funktion, sondern läuft von oben nach unten durch:
+
+1. Kommandozeile, Pfade, Schriften und Absatzformate vorbereiten
+2. playbook.md mit pandoc in eine Struktur aus Blöcken zerlegen (Überschrift, Absatz, Liste, ...)
+3. mit --prepare: nur Diagramme und Quellenliste herausschreiben, dann enden
+4. emit_blocks() übersetzt jeden Block in ein Element von reportlab, inline() den Text darin
+5. Book setzt daraus die Seiten; zum Schluss entsteht ein Nachweis (manifest) mit Prüfsummen
+
+pandoc liefert jeden Baustein als {"t": Art, "c": Inhalt}. Daher kommen die vielen Vergleiche mit t
+und c in diesem Skript.
+
+Beispiel:
+
+    python3 scripts/export_playbook_pdf.py --date 2026-12-28
+"""
+
 from pathlib import Path
 import subprocess, json, re, hashlib, html, math, argparse, os
 from datetime import datetime
@@ -24,6 +43,7 @@ WORK=ROOT/'tmp/pdfs'/('playbook-'+DATE)
 OUT=ROOT/'output/pdf'/('Agentic-Requirements-Engineering-Playbook-'+DATE+'.pdf')
 WORK.mkdir(parents=True,exist_ok=True);OUT.parent.mkdir(parents=True,exist_ok=True)
 PROFILE=json.loads((ROOT/'exports/remarkable-layout.json').read_text())
+# Schriften suchen: eigene Angabe, Codex-Umgebung oder übliche Linux-Ablage.
 runtime=Path.home()/'.cache/codex-runtimes/codex-primary-runtime/dependencies'
 font_candidates=[Path(os.environ.get('REMARKABLE_FONT_DIR','/nonexistent')),runtime/'native/libreoffice-headless/libreoffice/LibreOfficeDev.app/Contents/Resources/fonts/truetype',Path('/usr/share/fonts/truetype/dejavu')]
 FONT=next((p for p in font_candidates if (p/'DejaVuSans.ttf').is_file()),None)
@@ -53,9 +73,38 @@ styles={
 styles['compactbody']=ParagraphStyle('CompactBody',parent=styles['body'],leading=14,spaceAfter=5)
 GROUPS=[('P','Playbook',['playbook.md'])]
 SOURCES=[]; documents={}; unsupported=Counter(); anchors={}; metadata=[]
-def norm(s):return str(s).translate(str.maketrans({'\u2010':'-','\u2011':'-','\u2012':'-','\u2013':'-','\u2014':'-','\u00a0':' '}))
-def esc(s):return html.escape(norm(s),quote=True)
+
+def norm(s):
+ """Ersetzt typografische Striche und feste Leerzeichen durch einfache.
+
+ Args:
+     s (object): Beliebiger Wert.
+
+ Returns:
+     str: Der vereinfachte Text.
+ """
+ return str(s).translate(str.maketrans({'\u2010':'-','\u2011':'-','\u2012':'-','\u2013':'-','\u2014':'-','\u00a0':' '}))
+
+def esc(s):
+ """Vereinfacht einen Text und maskiert Sonderzeichen für reportlab.
+
+ Args:
+     s (object): Beliebiger Wert.
+
+ Returns:
+     str: Der maskierte Text.
+ """
+ return html.escape(norm(s),quote=True)
+
 def plain(inlines):
+ """Liest aus Textbausteinen von pandoc nur den reinen Text.
+
+ Args:
+     inlines (list[dict]): Textbausteine.
+
+ Returns:
+     str: Text ohne Formatierung.
+ """
  out=[]
  for x in inlines:
   t=x['t'];c=x.get('c')
@@ -67,10 +116,21 @@ def plain(inlines):
   elif t=='Quoted':out.append('“'+plain(c[1])+'”')
   elif t=='Math':out.append(c[1])
  return norm(''.join(out))
+
 def collect_headers(blocks):
+ """Sucht alle Überschriften, auch in verschachtelten Blöcken.
+
+ Args:
+     blocks (list[dict]): Blöcke von pandoc.
+
+ Yields:
+     dict: Eine Überschrift nach der anderen.
+ """
  for b in blocks:
   if b['t']=='Header':yield b
   elif b['t']=='Div':yield from collect_headers(b['c'][1])
+
+# 2. Quelle einlesen und Sprungmarken für alle Überschriften anlegen.
 for gi,(letter,title,paths) in enumerate(GROUPS):
  for path in paths:
   p=(ROOT/path).resolve();rel=p.relative_to(ROOT).as_posix();idx=len(SOURCES)+1;prefix=f'doc-{idx:02d}'
@@ -84,6 +144,7 @@ for gi,(letter,title,paths) in enumerate(GROUPS):
   metadata.append(row);SOURCES.append(rel);documents[rel]={'blocks':blocks,**row}
   anchors[(rel,'')]=prefix
   for h in collect_headers(blocks):anchors[(rel,h['c'][1][0])]=prefix+'-'+h['c'][1][0]
+# 3. Nur vorbereiten: Diagramme und Quellenliste herausschreiben.
 if args.prepare:
  diagrams=[]
  for rel,doc in documents.items():
@@ -97,7 +158,19 @@ if args.prepare:
 DIAGRAMS={}
 link_fallbacks=[]
 individual_mode=False
+
 def inline(xs,current):
+ """Übersetzt Textbausteine in die Auszeichnung von reportlab: fett, kursiv, Code und Links.
+
+ Links innerhalb des Dokuments werden zu Sprungmarken. Von Links auf andere Dateien bleibt der Text.
+
+ Args:
+     xs (list[dict]): Textbausteine.
+     current (str): Pfad der Quelldatei, aus der der Text stammt.
+
+ Returns:
+     str: Text mit Auszeichnung.
+ """
  out=[]
  for x in xs:
   t=x['t'];c=x.get('c')
@@ -138,23 +211,63 @@ def inline(xs,current):
   elif t=='Cite':out.append(inline(c[1],current))
   else:unsupported[t]+=1
  return ''.join(out)
+
 class RuledParagraph(Paragraph):
+ """Ein Absatz mit einer Linie darunter, für Überschriften der zweiten Ebene."""
+
  def draw(self):
+  """Zeichnet den Absatz und die Linie."""
   super().draw();self.canv.saveState();self.canv.setStrokeColor(colors.black);self.canv.setLineWidth(.7);self.canv.line(0,-3,self.width,-3);self.canv.restoreState()
+
 def P(text,style='body',**attrs):
+ """Baut einen Absatz.
+
+ Args:
+     text (str): Text mit Auszeichnung.
+     style (str): Name eines Formats aus styles.
+     **attrs (Any): Abweichungen vom Format, zum Beispiel spaceBefore.
+
+ Returns:
+     Paragraph: Der Absatz.
+ """
  cls=RuledParagraph if style=='h2' else Paragraph
  return cls(text,styles[style] if not attrs else ParagraphStyle('local',parent=styles[style],**attrs))
+
 class Book(BaseDocTemplate):
+ """Das PDF-Dokument mit Fußzeile, Lesezeichen und einer Liste der Überschriften mit Seitenzahl."""
+
  def __init__(self,*args,**kw):
+  """Richtet Seite und Satzspiegel ein.
+
+  Args:
+      *args (Any): Argumente für BaseDocTemplate.
+      **kw (Any): Weitere Angaben für BaseDocTemplate; zusätzlich single_title.
+  """
   self.single_title=kw.pop('single_title','')
   super().__init__(*args,**kw);self.running=self.single_title or 'Lesefassung';self.page_map={};self.heading_map=[]
   frame=Frame(LEFT,BOTTOM,WIDTH,PAGE_H-TOP-BOTTOM,leftPadding=0,rightPadding=0,topPadding=0,bottomPadding=0,id='body')
   self.addPageTemplates(PageTemplate(id='main',frames=frame,onPage=self.draw_page))
+
  def draw_page(self,c,doc):
+  """Zeichnet die Fußzeile einer Seite.
+
+  Args:
+      c (Canvas): Zeichenfläche.
+      doc (BaseDocTemplate): Das Dokument.
+  """
   if doc.page==1 and not self.single_title:return
   c.saveState();c.setFillColor(colors.black);c.setFont('Sans',PROFILE['footer_font_pt']);c.drawCentredString(PAGE_W/2,13,'Agentic RE · '+str(doc.page));c.restoreState()
- def beforeDocument(self):self.running=self.single_title or 'Lesefassung';self.page_map={};self.heading_map=[]
+
+ def beforeDocument(self):
+  """Setzt die gesammelten Angaben vor jedem Durchlauf zurück."""
+  self.running=self.single_title or 'Lesefassung';self.page_map={};self.heading_map=[]
+
  def afterFlowable(self,f):
+  """Legt nach jeder Überschrift ein Lesezeichen an und merkt sich ihre Seite.
+
+  Args:
+      f (Flowable): Das gerade gesetzte Element.
+  """
   if hasattr(f,'bookmark'):
    self.canv.bookmarkPage(f.bookmark)
    if hasattr(f,'outline_level'):self.canv.addOutlineEntry(f.getPlainText(),f.bookmark,level=f.outline_level,closed=f.outline_level>0)
@@ -162,8 +275,25 @@ class Book(BaseDocTemplate):
    self.heading_map.append({'title':f.getPlainText(),'page':self.page,'key':f.bookmark})
   if hasattr(f,'running_title'):self.running=f.running_title
   if hasattr(f,'source_path'):self.page_map[f.source_path]=self.page
+
 story=[]
+
 def emit_blocks(blocks,current,in_table=False,depth=0,quote=False):
+ """Übersetzt Blöcke von pandoc in Elemente von reportlab.
+
+ Listen, Zitate und Tabellenzellen enthalten selbst wieder Blöcke; dafür ruft sich die Funktion
+ selbst auf. Was sie nicht kennt, zählt sie in unsupported.
+
+ Args:
+     blocks (list[dict]): Blöcke von pandoc.
+     current (str): Pfad der Quelldatei, aus der der Text stammt.
+     in_table (bool): True innerhalb einer Tabellenzelle.
+     depth (int): Verschachtelungstiefe einer Liste.
+     quote (bool): True innerhalb eines Zitats.
+
+ Returns:
+     list[Flowable]: Die Elemente in ihrer Reihenfolge.
+ """
  out=[]; ds=documents[current];default='table' if in_table else ('quote' if quote else ('compactbody' if current in ('decisions/DEC-014-vom-groben-zum-detail.md','feedback/methodik/FB-014-bewertung.md') else 'body'))
  for b in blocks:
   t=b['t'];c=b.get('c')
@@ -219,6 +349,7 @@ def emit_blocks(blocks,current,in_table=False,depth=0,quote=False):
      if ci<ncol:weights[ci]+=len(txt)
     while len(cells)<ncol:cells.append(P(' ','table'))
     data.append(cells)
+   # Spaltenbreiten nach der Textmenge verteilen, aber keine Spalte zu schmal oder zu breit.
    weights=[max(7,math.sqrt(w+1)) for w in weights]
    weights=[max(0.13,min(0.48,w/sum(weights))) for w in weights]
    widths=[WIDTH*w/sum(weights) for w in weights]
@@ -242,13 +373,15 @@ def emit_blocks(blocks,current,in_table=False,depth=0,quote=False):
   elif t=='Null':continue
   else:unsupported[t]+=1
  return out
-# Exactly one source. No cover, summary, appendices or linked documents.
+
+# Genau eine Quelle. Kein Deckblatt, keine Zusammenfassung, keine Anhänge oder verlinkten Dokumente.
 d=documents['playbook.md']
 heading=next(b for b in d['blocks'] if b['t']=='Header')
 first_anchor=anchors[('playbook.md',heading['c'][1][0])]
 f=P('<a name="'+d['prefix']+'"/><a name="'+esc(first_anchor)+'"/>'+esc(d['title']),'chapter')
 f.bookmark=d['prefix'];f.outline_level=0;f.source_path='playbook.md'
 story=[f]+emit_blocks(d['blocks'],'playbook.md')
+# 5. PDF setzen und den Nachweis daneben ablegen.
 book=Book(str(OUT),pagesize=(PAGE_W,PAGE_H),leftMargin=LEFT,rightMargin=RIGHT,topMargin=TOP,bottomMargin=BOTTOM,title=d['title']+' - '+DATE_LABEL,author='Requirements Engineering Playbook',pageCompression=1,allowSplitting=1,single_title=d['title'])
 book.build(story)
 manifest={'stand':DATE,'pdf':str(OUT.relative_to(ROOT)),'pdf_sha256':hashlib.sha256(OUT.read_bytes()).hexdigest(),'pages':book.page,'layout':PROFILE,'git_commit':subprocess.check_output(['git','-C',str(ROOT),'rev-parse','HEAD'],text=True).strip(),'sources':metadata,'source_start_pages':book.page_map,'headings':book.heading_map,'diagrams':list(DIAGRAMS.values()),'unsupported_ast':dict(unsupported),'link_fallbacks':link_fallbacks}

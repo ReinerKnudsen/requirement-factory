@@ -1,18 +1,18 @@
 #!/usr/bin/env python3
-"""Shows a UI draft in a real browser without a window: pictures, script errors, and small click tests.
+"""Zeigt einen UI-Entwurf in einem echten Browser ohne Fenster: Bilder, Skriptfehler, kleine Klicktests.
 
     python3 factory_ui_check.py ui-design/entwuerfe/feature-2/prototyp.html
     python3 factory_ui_check.py prototyp.html --state fehler --width 1180 768
     python3 factory_ui_check.py prototyp.html --test pruefung.js
 
---state opens the file with "#fehler" at the end; a prototype can show any of its states that way.
---test runs a script in the loaded page and prints its console.log lines, for example:
+--state öffnet die Datei mit "#fehler" am Ende; so zeigt ein Prototyp jeden seiner Zustände.
+--test führt ein Skript in der geladenen Seite aus und gibt seine console.log-Zeilen aus, zum Beispiel:
 
     document.querySelector('[data-ui="Speichern"]').click();
     console.log(document.querySelectorAll('.fehler').length === 3 ? 'ok' : 'FEHLER: 3 Meldungen erwartet');
 
-The pictures land in .ui-check/ beside the current folder's files; Git ignores that folder.
-Exit code: 0 = no script error, 1 = script errors, 3 = no browser on this machine.
+Die Bilder landen in .ui-check/ im aktuellen Ordner; Git ignoriert diesen Ordner.
+Exitcode: 0 = kein Skriptfehler, 1 = Skriptfehler, 2 = Datei fehlt, 3 = kein nutzbarer Browser.
 """
 from __future__ import annotations
 
@@ -34,19 +34,37 @@ ERROR=re.compile(r'Uncaught|SyntaxError|Refused to|Failed to load')
 
 
 def browser():
-    """FACTORY_BROWSER, else the first Chromium-like browser that is installed."""
+    """Sucht einen Browser: zuerst FACTORY_BROWSER, sonst den ersten installierten auf Chromium-Basis.
+
+    Returns:
+        str | None: Pfad des Programms oder None.
+    """
     own=os.environ.get('FACTORY_BROWSER')
     if own:return own
     return next(filter(None,map(shutil.which,NAMES)),None) or next((a for a in APPS if Path(a).is_file()),None)
 
 
 def show(program,page,state,size,picture=None):
-    """Load the page once; returns its console lines."""
+    """Lädt die Seite einmal.
+
+    Args:
+        program (str): Pfad des Browsers.
+        page (Path): HTML-Datei.
+        state (str): Zustand, der als #<Name> angehängt wird; leer für den Start.
+        size (tuple[int, int]): Breite und Höhe des Fensters.
+        picture (Path | None): Ziel für ein Bild; None lädt nur die Seite.
+
+    Returns:
+        list[str]: Zeilen der Browser-Konsole.
+
+    Raises:
+        OSError: Wenn der Browser scheitert.
+    """
     with tempfile.TemporaryDirectory() as profile:
         command=[program,'--headless','--disable-gpu','--no-first-run',f'--user-data-dir={profile}','--enable-logging=stderr',
                  '--host-resolver-rules=MAP * ~NOTFOUND','--hide-scrollbars','--virtual-time-budget=4000',f'--window-size={size[0]},{size[1]}',
                  f'--screenshot={picture}' if picture else '--dump-dom',page.as_uri()+(f'#{state}' if state else '')]
-        if hasattr(os,'geteuid') and os.geteuid()==0:command.insert(1,'--no-sandbox')  # Chrome refuses to run as root otherwise
+        if hasattr(os,'geteuid') and os.geteuid()==0:command.insert(1,'--no-sandbox')  # sonst startet Chrome nicht als root
         done=subprocess.run(command,capture_output=True,text=True,errors='replace',timeout=90)
     if done.returncode or picture and not picture.is_file():
         raise OSError(done.stderr.strip()[-600:] or 'Der Browser hat sich ohne Meldung beendet.')
@@ -54,6 +72,14 @@ def show(program,page,state,size,picture=None):
 
 
 def main(argv=None):
+    """Wertet die Kommandozeile aus, macht Bilder oder führt den Test aus.
+
+    Args:
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+
+    Returns:
+        int: Exitcode, siehe Beschreibung des Skripts.
+    """
     p=argparse.ArgumentParser(description=__doc__,formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument('file',type=Path)
     p.add_argument('--state',nargs='*',default=[''],help='Zustände, die als #<Name> geöffnet werden')
@@ -71,6 +97,7 @@ def main(argv=None):
     lines=[]
     try:
         if args.test:
+            # Der Test kommt in eine Kopie der Seite; der Entwurf selbst bleibt unverändert.
             copy=out/f'test-{page.name}'
             script=args.test.read_text(encoding='utf-8').replace('</script','<\\/script')
             copy.write_text(page.read_text(encoding='utf-8')+f'\n<script>addEventListener("load",()=>{{\n{script}\n}})</script>\n',encoding='utf-8')
