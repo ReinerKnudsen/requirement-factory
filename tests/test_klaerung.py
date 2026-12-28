@@ -284,7 +284,7 @@ class PbiCase(ProjectCase):
 
 class PbiTests(PbiCase):
     def test_nothing_there_yet(self):
-        self.assertEqual(self.read(), {'files': [], 'commit': None, 'outdated': False})
+        self.assertEqual(self.read(), {'files': [], 'commit': None, 'outdated': False, 'usage': ''})
 
     def test_design_branch_before_acceptance_and_default_branch_after(self):
         self.commit(f'{self.FOLDER}/PBI-12-01-annehmen.md', '# PBI-12-01 Alt')

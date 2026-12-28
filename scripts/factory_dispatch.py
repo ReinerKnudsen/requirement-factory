@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 from contextlib import contextmanager
+from dataclasses import replace
 from datetime import datetime
 import importlib.util
 import json
@@ -30,13 +31,16 @@ from pathlib import Path
 import subprocess
 import sys
 import threading
+import time
 from urllib.parse import urlencode, urlsplit
 
 import factory_activity as activity
 import factory_engine as engines
 import factory_integrator as integrator
 import factory_junior as junior
+import factory_models as models
 import factory_ui as ui
+import factory_usage as usage
 import factory_watch as watching
 from factory_dialog import (ALIGNED,CHECK_NOTE,CONSULT_ANSWER,CONSULT_QUESTION,DISPATCHER_NOTE,JUNIOR_REPORT,
                             JUNIOR_REVIEWED,MAX_ROUNDS,REACH_LABEL,UI_ACCEPTED,UI_REPORT,WORKER_PART,
@@ -621,26 +625,40 @@ def worker_hosts(bot,root):
     return engines.hosts_of(bot.project['web_url'],remote)
 
 
-def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=()):
-    """Run one engine process until it ends; `begin` is called once the process exists, before it gets the prompt."""
+def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=(),measure=None):
+    """Run one engine process until it ends; `begin` is called once the process exists, before it gets the prompt.
+
+    `measure` (factory_usage.Run) keeps what the run used, also if it failed.
+    """
     stop=threading.Event()
     def pulse():
         while not stop.wait(15):
             try:activity.heartbeat(path,run_id)
             except ValueError:pass
             health(path)
-    thread=None;process=None
+    thread=None;process=None;began=time.monotonic()
     try:
         with log.open('wb') as output:
             if os.name=='posix':os.chmod(log,0o600)
             factory=Path(__file__).resolve().parents[1]
-            process=start_process(command or engines.command(engine,folder,[factory],hosts),cwd=str(folder),
-                                  stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,
-                                  env=engines.environment(os.environ))
+            def attempt(choice):
+                nonlocal process
+                process=start_process(command or engines.command(engine,folder,[factory],hosts,choice),cwd=str(folder),
+                                      stdin=subprocess.PIPE,stdout=output,stderr=subprocess.STDOUT,
+                                      env=engines.environment(os.environ))
+            choice=measure and measure.choice
+            attempt(choice)
             begin()
             if engine=='codex' and command is None:prompt+=CODEX_NOTE
             thread=threading.Thread(target=pulse,daemon=True);thread.start()
             process.communicate(prompt.encode())
+            # Codex has no fallback of its own. Repeat only if the worker did nothing at all, so nothing happens twice.
+            if (process.returncode and engine=='codex' and command is None and choice and choice.fallback
+                    and not did_something(log)):
+                print(f'{role}: {choice.model} hat nicht gearbeitet; ein Versuch mit {choice.fallback}.',file=sys.stderr)
+                measure=replace(measure,choice=replace(choice,model=choice.fallback,fallback=None,price=None))
+                attempt(measure.choice)
+                process.communicate(prompt.encode())
         if process.returncode:
             # The tail of the engine output says why (missing program, login, quota); in Actions it is the only trace.
             tail=log.read_text(encoding='utf-8',errors='replace').splitlines()[-20:]
@@ -655,6 +673,15 @@ def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,host
     finally:
         stop.set()
         if thread:thread.join()
+        if measure and process is not None:
+            usage.report(measure,run_id=run_id,role=role,engine=engine,log=log.read_text(encoding='utf-8',errors='replace'),
+                         seconds=time.monotonic()-began,ok=process.returncode==0)
+
+
+def did_something(log):
+    """True once a Codex worker answered or used a tool."""
+    text=log.read_text(encoding='utf-8',errors='replace')
+    return any(kind in text for kind in ('command_execution','file_change','mcp_tool_call','agent_message'))
 
 
 def run_row(path,run_id):
@@ -778,7 +805,9 @@ def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_co
         def begin():
             if start_phase:bot.phase(iid,start_phase,current.get('updated_at'))
             activity.change(path,run_id,'running');mark('running')
-        run_worker(path,run_id,role,engine,folder,prompt,log,begin,hosts=worker_hosts(bot,root))
+        choice=models.choose(root,engine,mode)  # the branch keeps the project's engine, the task may use another one
+        run_worker(path,run_id,role,choice.engine,folder,prompt,log,begin,hosts=worker_hosts(bot,root),
+                   measure=usage.Run(root,mode,(iid,),choice))
         if branches!='analyst':
             request=open_request() or request
             if request:print(f'{"UI-Entwurf zu" if branches=="ui" else "Ausarbeitung von"} Issue #{iid}: {request}')
@@ -817,8 +846,10 @@ def launch_junior(path,bot,iid,root,worktrees,engine,start):
                             input_ref=f'Main {base}',workspace=str(root))
         run_id=run['id'];log=Path(path).parent/f'{run_id}.jsonl'
         folder=worktrees/f'factory-{bot.project["id"]}-{iid}-junior-{run_id[:8]}';folder.mkdir(parents=True)
-        run_worker(path,run_id,junior.ROLE,engine,folder,junior.prompt(current.get('description') or '',files),log,
-                   lambda:activity.change(path,run_id,'running'),engines.text_command(engine))
+        choice=models.choose(root,engine,'junior')
+        run_worker(path,run_id,junior.ROLE,choice.engine,folder,junior.prompt(current.get('description') or '',files),log,
+                   lambda:activity.change(path,run_id,'running'),engines.text_command(choice.engine,choice),
+                   measure=usage.Run(root,'junior',(iid,),choice))
         report=junior.report_text(log.read_text(encoding='utf-8',errors='replace'))
         if not report:raise ValueError('Der Junior Engineer hat keinen Bericht geliefert.')
         written=bot.write(iid,'comment',junior.comment(base,report))
@@ -849,8 +880,9 @@ def launch_integrator(path,bot,reason,sources,root,helper,worktrees,credential_r
         prompt=integrator.prompt(bot,reason,sources,run_id,folder,helper,access_arguments(bot,root,credential_root,from_config))
         with activity.database(path) as con:
             con.execute('UPDATE runs SET workspace=?,input_ref=? WHERE id=?',(str(folder),f'{reason}; {numbers}; Main {base}',run_id))
-        run_worker(path,run_id,integrator.ROLE,engine,folder,prompt,log,lambda:activity.change(path,run_id,'running'),
-                   hosts=worker_hosts(bot,root))
+        choice=models.choose(root,engine,'integrate')
+        run_worker(path,run_id,integrator.ROLE,choice.engine,folder,prompt,log,lambda:activity.change(path,run_id,'running'),
+                   hosts=worker_hosts(bot,root),measure=usage.Run(root,'integrate',tuple(s.iid for s in sources),choice))
         # Without a note the same work would start the next run again.
         for source in integrator.missing_notes(bot,sources,seen):
             bot.write(source.iid,'comment',f'{CHECK_NOTE}\nDer Lauf ist beendet, der Integrator hat zu diesem Feature aber kein Ergebnis festgehalten. (Vom Dispatcher vermerkt.)')
@@ -1147,7 +1179,9 @@ def main(argv=None):
         if (args.operation in one_shot)!=(args.issue is not None):raise ValueError('--issue gehört genau zu run, answer, design und consult.')
         if (args.operation=='merged')!=bool(args.branch and args.event):raise ValueError('--branch und --event gehören genau zu merged.')
         bot,helper,project_url,repo_url,access_error,from_config,engine=connect(args,root,credential_root)
+        models.check(root,args.engine or engine,engine)
         engine=args.engine or engine
+        if models.review_due():print(f'Hinweis: {models.review_due()}',file=sys.stderr)
         if not callable(getattr(bot,'phase',None)):
             raise ValueError('Aktueller Bothelfer mit versionsgeprüftem Phasenwechsel erforderlich.')
         for checkout in {root,credential_root}:

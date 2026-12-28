@@ -7,7 +7,7 @@ Example for GitHub:
      "credentials": {"file": ".env.analyst", "token": "GITHUB_ANALYST_TOKEN"},
      "engine": "claude"}
 
-"engine" names the AI that runs the workers (claude or codex). Missing means codex,
+"engine" names the AI that runs the workers (claude, codex or mistral). Missing means codex,
 which is what every project used before the choice existed.
 
 No secret ever goes into this file, only the name of the variable in .env.analyst.
@@ -25,7 +25,7 @@ from .common import ENV_NAME, AccessError
 
 CONFIG_NAME = 'factory-source.json'
 DEFAULT_TOKENS = {'gitlab': 'GITLAB_ANALYST_TOKEN', 'github': 'GITHUB_ANALYST_TOKEN', 'linear': 'LINEAR_ANALYST_TOKEN'}
-ENGINES = ('codex', 'claude')
+ENGINES = ('codex', 'claude', 'mistral')
 DEFAULT_ENGINE = 'codex'
 
 
@@ -57,7 +57,7 @@ def guess_connector(url):
 
 def checked_engine(engine):
     if engine not in ENGINES:
-        raise AccessError(f'{CONFIG_NAME}: engine ist {" oder ".join(ENGINES)}.')
+        raise AccessError(f'{CONFIG_NAME}: engine ist {", ".join(ENGINES)}.')
     return engine
 
 

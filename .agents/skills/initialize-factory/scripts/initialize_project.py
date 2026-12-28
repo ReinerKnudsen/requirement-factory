@@ -334,7 +334,7 @@ def main() -> int:
     parser.add_argument('--project-root', required=True, type=Path)
     parser.add_argument('--project-url', required=True, help='GitLab-Projekt, GitHub-Repository oder Linear-Team')
     parser.add_argument('--source', choices=('gitlab', 'github', 'linear'), help='Sonst aus der URL abgeleitet')
-    parser.add_argument('--engine', choices=('codex', 'claude'),
+    parser.add_argument('--engine', choices=('codex', 'claude', 'mistral'),
                         help='KI, die die Worker ausführt; ohne Angabe codex')
     parser.add_argument('--factory-root', required=True, type=Path)
     parser.add_argument('--factory-ref', required=True)

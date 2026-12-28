@@ -82,7 +82,7 @@ class JuniorTests(Project):
         self.assertTrue(self.bot.comments[0].endswith('1. AK-2-01-01: Was gilt ohne Beleg?'))
         self.assertEqual(j.last_checked(self.bot.contributions(2)),self.git(self.origin,'rev-parse','main'))
         # an empty folder, no tools, and only this feature with its PBIs
-        self.assertEqual((seen['files'],seen['command']),([],engines.text_command('claude')))
+        self.assertEqual((seen['files'],seen['command']),([],engines.text_command('claude',d.models.choose(self.root,'claude','junior'))))
         self.assertIn('Eine Retoure annehmen.',seen['prompt']);self.assertIn('PBI eins',seen['prompt'])
         for foreign in ('Fremd','Übersicht','Freigabe\n'):self.assertNotIn(foreign,seen['prompt'])
 

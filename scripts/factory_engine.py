@@ -1,7 +1,8 @@
 """Which AI runs a worker, and how it is started without a person at the keyboard.
 
 The dispatcher builds one prompt and hands it to an engine on stdin. Everything that
-differs between Claude and Codex lives here, so the rest of the factory stays the same.
+differs between Claude, Codex and Mistral lives here
+(Mistral Vibe additionally has its wrapper, factory_vibe.py), so the rest of the factory stays the same.
 
 Example:
 
@@ -13,9 +14,12 @@ from __future__ import annotations
 import json
 from pathlib import Path
 import subprocess
+import sys
 from urllib.parse import urlsplit
 
-ENGINES = ('codex', 'claude')
+ENGINES = ('codex', 'claude', 'mistral')
+# The program each engine needs on the computer.
+PROGRAMS = {'codex': 'codex', 'claude': 'claude', 'mistral': 'vibe'}
 
 # Variables that tell a CLI it already runs inside a session of itself. A worker
 # started from such a session must not think it is a nested sub-session.
@@ -23,7 +27,7 @@ SESSION_MARKERS = ('CODEX_THREAD_ID', 'CODEX_TURN_ID', 'CLAUDECODE', 'CLAUDE_COD
 
 # Credentials each engine reads. In GitHub Actions an unset secret arrives as an empty
 # string; an empty ANTHROPIC_API_KEY would hide a valid CLAUDE_CODE_OAUTH_TOKEN.
-CREDENTIALS = ('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'CODEX_API_KEY', 'OPENAI_API_KEY')
+CREDENTIALS = ('ANTHROPIC_API_KEY', 'CLAUDE_CODE_OAUTH_TOKEN', 'CODEX_API_KEY', 'OPENAI_API_KEY', 'MISTRAL_API_KEY')
 
 
 def checked(engine):
@@ -86,35 +90,79 @@ def toml_table(values):
     return '{' + ','.join(quoted) + '}'
 
 
-def command(engine, folder, extra_dirs=(), hosts=()):
+def model_options(engine, choice):
+    """The options that select model and effort; none without a choice (factory_models.Choice)."""
+    if choice is None:
+        return []
+    if checked(engine) == 'codex':
+        return ['--model', choice.model, '-c', f'model_reasoning_effort="{choice.effort}"']
+    # Claude Code changes to the fallback by itself if the model is overloaded or gone.
+    fallback = ['--fallback-model', choice.fallback] if choice.fallback else []
+    return ['--model', choice.model, '--effort', choice.effort, *fallback]
+
+
+# Mistral Vibe has no search tool of its own, so a worker may also look around with these.
+# Vibe checks their arguments: no file outside the folder, no find -delete or -exec, no grep -r.
+MISTRAL_SEARCH = ('ls', 'cat', 'grep', 'head', 'wc', 'find')
+# Thinking levels Mistral knows: Large 4 takes low, medium, high; Small 4 only high.
+MISTRAL_EFFORTS = {'xhigh': 'high', 'max': 'high'}
+
+
+def mistral(kind, choice, tools=(), commands=(), extra_dirs=(), trust=False, session=None):
+    args = [sys.executable, str(Path(__file__).with_name('factory_vibe.py')), '--kind', kind]
+    if choice:
+        args += ['--model', choice.model, '--thinking', MISTRAL_EFFORTS.get(choice.effort, choice.effort)]
+    if commands:
+        args += ['--commands', ','.join(commands)]
+    if tools:
+        args += ['--tools', ','.join(tools)]
+    for directory in extra_dirs:
+        args += ['--add-dir', str(directory)]
+    if trust:
+        args.append('--trust')
+    if session:
+        args += ['--resume', session]
+    return args
+
+
+def command(engine, folder, extra_dirs=(), hosts=(), choice=None):
     """The command line that runs one worker in `folder` and reads its prompt from stdin."""
     if checked(engine) == 'codex':
-        return ['codex', 'exec', *codex_access(folder, hosts), '--cd', str(folder), '--json', '-']
+        return ['codex', 'exec', *model_options(engine, choice), *codex_access(folder, hosts), '--cd', str(folder), '--json', '-']
+    if engine == 'mistral':
+        # Like Claude: edits inside the worktree, shell for the bot helper, git and looking around.
+        return mistral('worker', choice, tools=('read_file', 'write_file', 'edit', 'bash'),
+                       commands=('python3', 'git', *MISTRAL_SEARCH), extra_dirs=extra_dirs, trust=True)
     # Claude: edits inside the worktree are allowed, shell use only for the bot helper
     # (python3) and git. Every other tool request is refused, nobody is there to approve it.
     args = ['claude', '-p', '--output-format', 'stream-json', '--verbose',
             '--permission-mode', 'acceptEdits',
             '--allowedTools', 'Bash(python3:*)', 'Bash(git:*)']
+    args += model_options(engine, choice)
     for directory in extra_dirs:
         args += ['--add-dir', str(directory)]
     return args
 
 
-def chat_command(engine, session=None):
+def chat_command(engine, session=None, choice=None):
     """The command line that answers one question from the files in the current folder, without changing anything.
 
     The prompt comes from stdin, the answer leaves as JSON lines. `session` continues a conversation.
     """
     if checked(engine) == 'codex':
         resume = ['resume', session] if session else []
-        return ['codex', 'exec', '--sandbox', 'read-only', '--skip-git-repo-check', '--json', *resume, '-']
+        return ['codex', 'exec', *model_options(engine, choice), '--sandbox', 'read-only', '--skip-git-repo-check',
+                '--json', *resume, '-']
+    if engine == 'mistral':
+        return mistral('chat', choice, tools=('read_file', 'bash'), commands=MISTRAL_SEARCH, session=session)
     # Restricted: no shell, no web, no settings or hooks, and no file outside the current folder.
     resume = ['--resume', session] if session else []
     return ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-            '--restricted', '--strict-mcp-config', '--disable-slash-commands', '--tools', 'Read,Grep,Glob', *resume]
+            '--restricted', '--strict-mcp-config', '--disable-slash-commands', *model_options(engine, choice),
+            '--tools', 'Read,Grep,Glob', *resume]
 
 
-def text_command(engine):
+def text_command(engine, choice=None):
     """The command line that answers from the prompt alone: no files, no shell, no tools, no memory.
 
     The options for Codex are explained in junior-review.md.
@@ -125,9 +173,11 @@ def text_command(engine):
                'features.request_permissions_tool')
         settings = [part for name in off for part in ('-c', f'{name}=false')]
         return ['codex', '--sandbox', 'read-only', '--ask-for-approval', 'never', *settings,
-                'exec', '--ephemeral', '--skip-git-repo-check', '--json', '-']
+                'exec', *model_options(engine, choice), '--ephemeral', '--skip-git-repo-check', '--json', '-']
+    if engine == 'mistral':
+        return mistral('text', choice)
     return ['claude', '-p', '--output-format', 'stream-json', '--verbose', '--restricted', '--strict-mcp-config',
-            '--disable-slash-commands', '--no-session-persistence', '--tools', '']
+            '--disable-slash-commands', '--no-session-persistence', *model_options(engine, choice), '--tools', '']
 
 
 def environment(base):
