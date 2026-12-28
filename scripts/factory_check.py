@@ -104,18 +104,23 @@ class Check:
         return user.get('username') or user.get('login')
 
     def engine(self):
-        name = self.cfg.engine
-        if not shutil.which(name):
-            raise Problem(f'Das Programm „{name}“ ist im Terminal nicht verfügbar.')
-        if name == 'codex' and run('codex', 'login', 'status').returncode:
-            raise Problem('Bitte einmal „codex login“ ausführen.')
-        return (run(name, '--version').stdout.strip().splitlines() or [name])[-1]
+        import factory_engine as engines
+        import factory_models as models
+        found = []
+        for engine in models.providers(self.root, self.cfg.engine):
+            name = engines.PROGRAMS[engine]
+            if not shutil.which(name):
+                raise Problem(f'Das Programm „{name}“ ist im Terminal nicht verfügbar.')
+            if name == 'codex' and run('codex', 'login', 'status').returncode:
+                raise Problem('Bitte einmal „codex login“ ausführen.')
+            found.append((run(name, '--version').stdout.strip().splitlines() or [name])[-1])
+        return ', '.join(found)
 
     def models(self):
         import factory_models as models
         engine = self.cfg.engine
         table = models.check(self.root, engine, engine)
-        used = sorted({table['levels'][engine][task['level']]['model'] for task in table['tasks'].values()})
+        used = sorted({models.choose(self.root, engine, task, table).model for task in table['tasks']})
         due = models.review_due()
         return ', '.join(used) + (f'. Hinweis: {due}' if due else '')
 

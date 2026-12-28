@@ -29,6 +29,11 @@
       "simple":   {"model": "gpt-6-luna",  "effort": "medium", "fallback": "gpt-6.1-sol"},
       "standard": {"model": "gpt-6.2-sol", "effort": "medium", "fallback": "gpt-6.1-sol"},
       "hard":     {"model": "gpt-6.2-sol", "effort": "high",   "fallback": "gpt-6.1-sol"}
+    },
+    "mistral": {
+      "simple":   {"model": "mistral-small-4-0-26-03", "effort": "high"},
+      "standard": {"model": "mistral-large-4-0",       "effort": "medium"},
+      "hard":     {"model": "mistral-large-4-0",       "effort": "high"}
     }
   },
   "models": {
@@ -39,6 +44,8 @@
     "claude-opus-5-6":   {"released": true, "price": {"input": 4, "output": 20}},
     "gpt-6-luna":        {"released": true, "price": {"input": 0.1, "output": 0.5}},
     "gpt-6.1-sol":       {"released": true, "price": {"input": 2, "output": 10}},
-    "gpt-6.2-sol":       {"released": true, "price": {"input": 2, "output": 10}}
+    "gpt-6.2-sol":       {"released": true, "price": {"input": 2, "output": 10}},
+    "mistral-small-4-0-26-03": {"released": true, "price": {"input": 0.15, "output": 0.6}},
+    "mistral-large-4-0":       {"released": true, "price": {"input": 0.7, "cached": 0.07, "output": 2.1}}
   }
 }

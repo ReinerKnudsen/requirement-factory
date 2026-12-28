@@ -1,11 +1,12 @@
 """Which model a worker gets (issue 15). The assignment is data in models.json, not code.
 
-Task (the dispatcher's mode) -> level (simple, standard, hard) -> model of the project's engine.
+Task (the dispatcher's mode) -> level (simple, standard, hard) -> model of the project's engine,
+or of the engine the project names for this task.
 A product repo may adjust this with factory-models.json next to factory-source.json, and only there
 may it allow a second engine:
 
-    {"providers": ["claude", "codex"],
-     "tasks": {"junior": {"level": "simple"}},
+    {"providers": ["claude", "mistral"],
+     "tasks": {"junior": {"provider": "mistral", "level": "simple"}},
      "levels": {"codex": {"hard": {"model": "gpt-6.2-astra", "effort": "medium"}}},
      "models": {"gpt-6.2-astra": {"released": true, "price": {"input": 8, "output": 40}}}}
 
@@ -32,6 +33,7 @@ class Choice:
     why: str
     fallback: str | None = None
     price: dict | None = None  # $ per million tokens: input, output and optionally cached
+    engine: str | None = None  # the provider that runs this task
 
 
 def read(path):
@@ -65,9 +67,15 @@ def load(root):
     return table
 
 
+def provider(root, engine, task, table=None):
+    """The engine of this task: its own if the project names one, else the project's."""
+    return (table or load(root))['tasks'][task].get('provider', engine)
+
+
 def choose(root, engine, task, table=None):
     table = table or load(root)
     assigned = table['tasks'][task]
+    engine = provider(root, engine, task, table)
     if assigned['level'] not in LEVELS:
         raise ValueError(f'Aufgabe {task}: Stufe ist {", ".join(LEVELS)}, nicht {assigned["level"]}.')
     level = table['levels'].get(engine, {}).get(assigned['level'])
@@ -79,19 +87,26 @@ def choose(root, engine, task, table=None):
         if not table['models'].get(name, {}).get('released'):
             raise ValueError(f'Das Modell {name} ist nicht bekannt oder nicht freigegeben (models.json).')
     return Choice(assigned['level'], level['model'], level['effort'], assigned['why'], level.get('fallback'),
-                  table['models'][level['model']].get('price'))
+                  table['models'][level['model']].get('price'), engine)
 
 
 def check(root, engine, project_engine):
     """Refuse a provider the project has not allowed, and a table with gaps, before the first run."""
-    allowed = override(root).get('providers') or [project_engine]
-    if engine not in allowed:
-        raise ValueError(f'Der Anbieter {engine} ist für dieses Projekt nicht erlaubt. '
-                         f'Erlaubt: {", ".join(allowed)}; erweitern in {OVERRIDE}.')
     table = load(root)
+    for used in {engine, *providers(root, engine, table)}:
+        allowed = override(root).get('providers') or [project_engine]
+        if used not in allowed:
+            raise ValueError(f'Der Anbieter {used} ist für dieses Projekt nicht erlaubt. '
+                             f'Erlaubt: {", ".join(allowed)}; erweitern in {OVERRIDE}.')
     for task in table['tasks']:
         choose(root, engine, task, table)
     return table
+
+
+def providers(root, engine, table=None):
+    """All engines the tasks of this project run with."""
+    table = table or load(root)
+    return sorted({provider(root, engine, task, table) for task in table['tasks']})
 
 
 def review_due(today=None):

@@ -805,8 +805,9 @@ def launch(path,bot,iid,event,root,helper,worktrees,credential_root=None,from_co
         def begin():
             if start_phase:bot.phase(iid,start_phase,current.get('updated_at'))
             activity.change(path,run_id,'running');mark('running')
-        run_worker(path,run_id,role,engine,folder,prompt,log,begin,hosts=worker_hosts(bot,root),
-                   measure=usage.Run(root,mode,(iid,),models.choose(root,engine,mode)))
+        choice=models.choose(root,engine,mode)  # the branch keeps the project's engine, the task may use another one
+        run_worker(path,run_id,role,choice.engine,folder,prompt,log,begin,hosts=worker_hosts(bot,root),
+                   measure=usage.Run(root,mode,(iid,),choice))
         if branches!='analyst':
             request=open_request() or request
             if request:print(f'{"UI-Entwurf zu" if branches=="ui" else "Ausarbeitung von"} Issue #{iid}: {request}')
@@ -846,8 +847,8 @@ def launch_junior(path,bot,iid,root,worktrees,engine,start):
         run_id=run['id'];log=Path(path).parent/f'{run_id}.jsonl'
         folder=worktrees/f'factory-{bot.project["id"]}-{iid}-junior-{run_id[:8]}';folder.mkdir(parents=True)
         choice=models.choose(root,engine,'junior')
-        run_worker(path,run_id,junior.ROLE,engine,folder,junior.prompt(current.get('description') or '',files),log,
-                   lambda:activity.change(path,run_id,'running'),engines.text_command(engine,choice),
+        run_worker(path,run_id,junior.ROLE,choice.engine,folder,junior.prompt(current.get('description') or '',files),log,
+                   lambda:activity.change(path,run_id,'running'),engines.text_command(choice.engine,choice),
                    measure=usage.Run(root,'junior',(iid,),choice))
         report=junior.report_text(log.read_text(encoding='utf-8',errors='replace'))
         if not report:raise ValueError('Der Junior Engineer hat keinen Bericht geliefert.')
@@ -879,8 +880,9 @@ def launch_integrator(path,bot,reason,sources,root,helper,worktrees,credential_r
         prompt=integrator.prompt(bot,reason,sources,run_id,folder,helper,access_arguments(bot,root,credential_root,from_config))
         with activity.database(path) as con:
             con.execute('UPDATE runs SET workspace=?,input_ref=? WHERE id=?',(str(folder),f'{reason}; {numbers}; Main {base}',run_id))
-        run_worker(path,run_id,integrator.ROLE,engine,folder,prompt,log,lambda:activity.change(path,run_id,'running'),
-                   hosts=worker_hosts(bot,root),measure=usage.Run(root,'integrate',tuple(s.iid for s in sources),models.choose(root,engine,'integrate')))
+        choice=models.choose(root,engine,'integrate')
+        run_worker(path,run_id,integrator.ROLE,choice.engine,folder,prompt,log,lambda:activity.change(path,run_id,'running'),
+                   hosts=worker_hosts(bot,root),measure=usage.Run(root,'integrate',tuple(s.iid for s in sources),choice))
         # Without a note the same work would start the next run again.
         for source in integrator.missing_notes(bot,sources,seen):
             bot.write(source.iid,'comment',f'{CHECK_NOTE}\nDer Lauf ist beendet, der Integrator hat zu diesem Feature aber kein Ergebnis festgehalten. (Vom Dispatcher vermerkt.)')

@@ -57,7 +57,7 @@ Die Triggerprüfung nutzt die von GitLab gelieferten [Labelereignisse](https://d
 
 ## Ausführung und Grenzen
 
-Der Starter reserviert den Auftrag dauerhaft im gemeinsamen lokalen Git-Journal und erstellt einen eigenen `<engine>/re-feature-…`-Branch (`codex/…` oder `claude/…`, siehe [KI-Engine](#ki-engine-claude-oder-codex)) und Worktree vom frisch abgerufenen Main. Er startet einen neuen `codex exec`-Prozess mit begrenztem Analystenauftrag und festen [Rechten](#was-ein-codex-worker-darf). Die lokale Codex-Anmeldung und die erforderlichen Projektzugriffe müssen vorhanden sein. Der Analystenlauf startet weder Junior noch Requirements Designer.
+Der Starter reserviert den Auftrag dauerhaft im gemeinsamen lokalen Git-Journal und erstellt einen eigenen `<engine>/re-feature-…`-Branch (`codex/…` oder `claude/…`, siehe [KI-Engine](#ki-engine-claude-codex-oder-mistral)) und Worktree vom frisch abgerufenen Main. Er startet einen neuen `codex exec`-Prozess mit begrenztem Analystenauftrag und festen [Rechten](#was-ein-codex-worker-darf). Die lokale Codex-Anmeldung und die erforderlichen Projektzugriffe müssen vorhanden sein. Der Analystenlauf startet weder Junior noch Requirements Designer.
 
 Der Analyst liest Issue und Projektgrundlagen selbst über den erlaubten Botzugang, setzt bei Beginn `RE-Analyse` und pflegt andere Labels nur entsprechend den bestehenden Regeln. Ein Label zur Umfangsbestätigung erfordert den belegten menschlichen Bestätigungsstand. Kein Elternprozess leitet diese fachlichen Übergänge allein aus einem Exitcode ab. Ein Modellaufruf verursacht die reguläre Nutzung des vorhandenen Codex-Zugangs.
 
@@ -94,9 +94,9 @@ flowchart LR
 Visualisierungsprüfung: Der Ablauf trennt automatischen Erststart und menschlich kontrollierte weitere Fragerunden. Die Worker-Timeline zeigt die tatsächliche Ausführung zusätzlich.
 
 
-## KI-Engine: Claude oder Codex
+## KI-Engine: Claude, Codex oder Mistral
 
-Welche KI den Analysten ausführt, legt jedes Fachprojekt in `factory-source.json` fest: `"engine": "claude"` oder `"engine": "codex"`. Fehlt der Eintrag, gilt `codex`, wie bei allen bisherigen Projekten. Die Initialisierung schreibt ihn mit `--engine claude` oder `--engine codex`; `factory_dispatch.py --engine …` überschreibt ihn für einen einzelnen Aufruf. Alles, was sich zwischen den Engines unterscheidet, steht in [factory_engine.py](scripts/factory_engine.py).
+Welche KI den Analysten ausführt, legt jedes Fachprojekt in `factory-source.json` fest: `"engine": "claude"`, `"codex"` oder `"mistral"`. Fehlt der Eintrag, gilt `codex`, wie bei allen bisherigen Projekten. Die Initialisierung schreibt ihn mit `--engine claude`, `codex` oder `mistral`; `factory_dispatch.py --engine …` überschreibt ihn für einen einzelnen Aufruf. Alles, was sich zwischen den Engines unterscheidet, steht in [factory_engine.py](scripts/factory_engine.py).
 
 | | Codex | Claude |
 | --- | --- | --- |
@@ -106,7 +106,25 @@ Welche KI den Analysten ausführt, legt jedes Fachprojekt in `factory-source.jso
 | Anmeldung in GitHub Actions | Secret `CODEX_API_KEY` | Secret `ANTHROPIC_API_KEY` (nach Verbrauch abgerechnet) oder `CLAUDE_CODE_OAUTH_TOKEN` aus `claude setup-token` (über das eigene Abo) |
 | Branch | `codex/re-feature-…` | `claude/re-feature-…` |
 
-Prompt und Regeln sind für beide gleich. Der Prompt nennt den Pfad zur Anleitung von `use-analyst`, damit keine Engine einen installierten Skill braucht.
+Prompt und Regeln sind für alle gleich; Mistral steht [unten](#mistral). Der Prompt nennt den Pfad zur Anleitung von `use-analyst`, damit keine Engine einen installierten Skill braucht.
+
+### Mistral
+
+Mistral läuft über das Kommandozeilenprogramm Mistral Vibe (`pipx install mistral-vibe==3.2.9`). Zwischen Factory und Vibe steht [factory_vibe.py](scripts/factory_vibe.py): Es legt die Einstellungen in einem eigenen Ordner an (`~/.requirement-factory/vibe`, die persönliche `~/.vibe` bleibt unberührt) und meldet den Verbrauch so wie Claude Code.
+
+| Bereich | Regel |
+| --- | --- |
+| Anmeldung | Umgebungsvariable `MISTRAL_API_KEY`, in GitHub Actions das Secret gleichen Namens |
+| Worker | Dateien lesen und ändern im Worktree; Shell für `python3`, `git` und zum Nachsehen (`ls`, `cat`, `grep`, `head`, `wc`, `find`) |
+| Chat | Nur lesen und suchen |
+| Junior | Keine Werkzeuge |
+| Immer aus | Websuche, MCP, Connectors, Telemetrie, automatische Updates |
+
+- **Das Netz ist nicht begrenzt** wie bei Codex. Wie bei Claude schützt nur die kurze Liste erlaubter Befehle, und `python3` kann selbst ins Netz.
+- **Vibe fragt beim Start bei `chat.mistral.ai`** nach Vorgaben deiner Mistral-Organisation. Projektinhalte gehen dabei nicht mit.
+- **Ein Ordner `.vibe` im Fachprojekt** stoppt den Worker, weil er dessen Rechte erweitern könnte.
+
+Geprüft am 28. Dezember 2026 mit Vibe 3.2.9 unter Linux und einem simulierten Modell, noch nicht mit einem echten Mistral-Schlüssel und nicht unter macOS.
 
 ### Was ein Codex-Worker darf
 
@@ -141,14 +159,20 @@ Ein Fachprojekt kann einzelne Angaben mit einer Datei `factory-models.json` nebe
 
 ```json
 {
-  "tasks": {"junior": {"level": "simple"}},
-  "providers": ["claude", "codex"]
+  "providers": ["claude", "mistral"],
+  "tasks": {"junior": {"provider": "mistral", "level": "simple"}}
 }
 ```
 
-`providers` braucht nur, wer für einen Aufruf mit `--engine` den Anbieter wechseln will. Ohne diese Angabe ist nur der Anbieter aus `factory-source.json` erlaubt, damit keine Inhalte versehentlich an einen anderen gehen.
+Hier arbeitet das Projekt mit Claude, nur der Junior läuft bei Mistral. `providers` nennt alle Anbieter, die Inhalte dieses Projekts bekommen dürfen. Ohne diese Angabe ist nur der Anbieter aus `factory-source.json` erlaubt, damit nichts versehentlich woanders landet. Die Factory wechselt nie von selbst den Anbieter. Branches heißen weiter nach dem Anbieter des Projekts.
 
-Ist ein Ersatz nötig, weicht Claude Code selbst aus. Codex startet der Dispatcher einmal mit dem Ersatzmodell neu, aber nur, wenn der Worker noch nichts getan hat.
+| Stufe | Claude | Codex | Mistral |
+| --- | --- | --- | --- |
+| `simple` | Haiku 5.5 | GPT-6 Luna | Small 4 |
+| `standard` | Sonnet 5.6 | GPT-6.2 Sol | Large 4 |
+| `hard` | Opus 5.6 | GPT-6.2 Sol, mehr Denkaufwand | Large 4, mehr Denkaufwand |
+
+Ist ein Ersatz nötig, weicht Claude Code selbst aus. Codex startet der Dispatcher einmal mit dem Ersatzmodell neu, aber nur, wenn der Worker noch nichts getan hat. Mistral hat kein Ersatzmodell.
 
 ### Modelltabelle pflegen
 
@@ -176,7 +200,7 @@ python3 ../requirement-factory/scripts/factory_usage.py --feature 13 # jeder Lau
 
 Die Klärungs-UI zeigt die Summe unter dem Titel des Features.
 
-- **Kosten** sind eine Schätzung, keine Rechnung. Bei einem Abo sind es reine Rechenwerte. Claude meldet sie selbst; für Codex rechnet die Factory mit den Preisen der Modelltabelle.
+- **Kosten** sind eine Schätzung, keine Rechnung. Bei einem Abo sind es reine Rechenwerte. Claude meldet sie selbst; für Codex und Mistral rechnet die Factory mit den Preisen der Modelltabelle.
 - **Läufe des Integrators** über mehrere Features werden nicht aufgeteilt, sondern getrennt summiert.
 - **Nicht erfasst** ist der übergreifende Chat der Klärungs-UI.
 
@@ -308,7 +332,7 @@ Einmal je Fachrepo, durch eine Person mit Admin-Rechten:
 | Bot ist Mitglied mit Repo-Rolle Write | Repo-Einstellungen → Collaborators and teams | Push des Analysten-Branches, Labels und Kommentare. |
 | Fine-grained Token des Bots, von der Org freigegeben | Bot-Konto → Developer settings; Org → Personal access tokens → Pending requests | Ohne Freigabe antwortet GitHub mit 403/404. Rechte: Contents, Issues, Pull requests jeweils Read and write. |
 | Secret `FACTORY_GITHUB_ANALYST_TOKEN` | Repo-Einstellungen → Secrets and variables → Actions | Bot-Zugang im Lauf. GitHub verbietet Secret-Namen, die mit `GITHUB_` beginnen; deshalb das Präfix `FACTORY_`. Im Runner wird daraus wieder `GITHUB_ANALYST_TOKEN` in `.env.analyst`. |
-| Secret für die Engine | ebenda | `ANTHROPIC_API_KEY` oder `CLAUDE_CODE_OAUTH_TOKEN` für Claude, `CODEX_API_KEY` für Codex. |
+| Secret für die Engine | ebenda | `ANTHROPIC_API_KEY` oder `CLAUDE_CODE_OAUTH_TOKEN` für Claude, `CODEX_API_KEY` für Codex, `MISTRAL_API_KEY` für Mistral. |
 | Workflow-Datei auf dem Default-Branch | `.github/workflows/re-analyst.yml` | GitHub führt `issues`-Workflows nur vom Default-Branch aus. |
 
 Labels, die der eingebaute `GITHUB_TOKEN` setzt, lösen keine weiteren Workflows aus; Labels vom Bot-Token schon. Für spätere Übergaben zwischen Workern setzt deshalb der Bot die Phasenlabels.
@@ -317,7 +341,7 @@ Labels, die der eingebaute `GITHUB_TOKEN` setzt, lösen keine weiteren Workflows
 flowchart LR
   H["Mensch setzt RE-Eingang"] --> G["GitHub startet re-analyst.yml"]
   G --> C["Prüfung: menschliches Ereignis, einzige Phase"]
-  C -->|ja| A["RE-Analyse setzen, Analyst (Claude oder Codex) startet"]
+  C -->|ja| A["RE-Analyse setzen, Analyst (Claude, Codex oder Mistral) startet"]
   C -->|nein| X["Lauf endet ohne Start"]
   A --> Q["Entwurf und Fragen im Issue, Arbeit im eigenen Branch"]
   F["Mensch setzt RE-Umfang-bestaetigt"] --> G

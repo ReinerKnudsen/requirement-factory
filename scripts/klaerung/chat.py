@@ -1,6 +1,6 @@
 """The overarching chat: questions about all features at once, answered by the project's own AI.
 
-Before every question the current texts are copied into a temporary folder. Claude Code or Codex
+Before every question the current texts are copied into a temporary folder. Claude Code, Codex or Mistral Vibe
 (the "engine" in factory-source.json) runs in that folder, reads the files and answers. It uses
 the RE's own login on this computer. The folder holds texts only, no access tokens.
 """
@@ -23,8 +23,8 @@ from .access import PERSONAL_TOKENS
 from .dialog import APPROVED_PHASES
 
 TIMEOUT = 600
-NAMES = {'claude': 'Claude Code', 'codex': 'Codex'}
-LOGIN = {'claude': 'claude', 'codex': 'codex login'}
+NAMES = {'claude': 'Claude Code', 'codex': 'Codex', 'mistral': 'Mistral Vibe'}
+LOGIN = {'claude': 'claude', 'codex': 'codex login', 'mistral': 'vibe --setup'}
 
 INSTRUCTIONS = '''Du berätst einen Requirements Engineer (RE) zu allen Features eines Fachprojekts gleichzeitig. Seine Fragen gehen über einzelne Features hinweg: Widersprüche, Abhängigkeiten, uneinheitliche Begriffe, Lücken, Vergleich von Entwürfen.
 
@@ -96,11 +96,12 @@ def write_snapshot(folder, files, before):
 def chat_command(root, engine, session=None):
     """The engine's chat command with the model the table assigns to the chat."""
     models.check(root, engine, engine)
-    return engines.chat_command(engine, session, models.choose(root, engine, 'chat'))
+    choice = models.choose(root, engine, 'chat')
+    return engines.chat_command(choice.engine, session, choice)
 
 
 class Answer:
-    """Collects one answer from the JSON lines of Claude Code or Codex."""
+    """Collects one answer from the JSON lines of Claude Code, Codex or factory_vibe.py."""
 
     def __init__(self):
         self.session = None
@@ -161,6 +162,10 @@ class Chat:
         self.workspace = workspace
         self.command = command
         self.engine = workspace.config.engine
+        try:  # the project may give the chat a provider of its own
+            self.engine = models.provider(workspace.root, self.engine, 'chat')
+        except (ValueError, AttributeError):
+            pass  # a broken table is reported with the first question
         command = command or partial(chat_command, workspace.root)
         self.lock = threading.Lock()
         self.folder = None
@@ -280,7 +285,7 @@ class Chat:
                 raise AccessError('Abgebrochen.')
             try:
                 self.process = subprocess.Popen(
-                    self.command(self.engine, self.session), cwd=self.folder.name, env=self._environment(),
+                    self.command(self.workspace.config.engine, self.session), cwd=self.folder.name, env=self._environment(),
                     stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True, encoding='utf-8')
             except FileNotFoundError:
                 raise AccessError(f'{NAMES[self.engine]} ist auf diesem Rechner nicht installiert oder nicht im Suchpfad '

@@ -101,7 +101,7 @@ Bis zum Senden liegen Anmerkungen nur im Browser. Danach steht im Issue das Zita
 
 ## Übergreifend fragen
 
-Der Tab „Übergreifend“ beantwortet Fragen über alle offenen Features hinweg, etwa nach Widersprüchen zwischen zwei Entwürfen, ohne dass ein Branch gemergt wird (Entscheidung RE, 23. Dezember 2026). Es antwortet die `engine` aus `factory-source.json`, also Claude Code oder Codex, auf dem eigenen Rechner und mit dem eigenen Login. Sie muss dort installiert und angemeldet sein: im Terminal einmal `claude` beziehungsweise `codex login` ausführen. Die Fragen zählen auf dieses Konto, und die Texte gehen dafür an dessen Anbieter.
+Der Tab „Übergreifend“ beantwortet Fragen über alle offenen Features hinweg, etwa nach Widersprüchen zwischen zwei Entwürfen, ohne dass ein Branch gemergt wird (Entscheidung RE, 23. Dezember 2026). Es antwortet die `engine` aus `factory-source.json`, also Claude Code, Codex oder Mistral Vibe, auf dem eigenen Rechner und mit dem eigenen Login. Sie muss dort installiert und angemeldet sein: im Terminal einmal `claude`, `codex login` beziehungsweise `vibe --setup` ausführen. Die Fragen zählen auf dieses Konto, und die Texte gehen dafür an dessen Anbieter.
 
 Vor jeder Frage stellt die UI den aktuellen Stand in einem temporären Ordner zusammen: Anliegen, Konzept und Dialog aller offenen Issues, die PBIs, die angenommenen Fachmodelle und die Modellentwürfe aus den Branches des Analysten. Jede Datei nennt ihren Stand, zum Beispiel „Entwurf“ oder „angenommen“.
 
@@ -109,7 +109,7 @@ Vor jeder Frage stellt die UI den aktuellen Stand in einem temporären Ordner zu
 - **Vorschläge** für eine Änderung lassen sich mit „Als Anmerkung übernehmen“ in das betroffene Feature legen. Dort prüft und sendet sie der RE wie jede andere Anmerkung.
 - **Was der Chat nicht tut:** ins Issue schreiben, Labels setzen, Runden starten oder Dateien ändern. Tokens bekommt er nicht.
 
-Claude Code kann in diesem Ordner nur lesen und suchen, ohne Befehle und ohne Internet. Codex kennt diese Einschränkung so nicht: Seine Sandbox verhindert Änderungen, es liest aber mit Befehlen und kann dabei auch Dateien außerhalb des Ordners lesen.
+Claude Code und Mistral Vibe können in diesem Ordner nur lesen und suchen und haben kein Werkzeug fürs Internet. Codex kennt diese Einschränkung so nicht: Seine Sandbox verhindert Änderungen, es liest aber mit Befehlen und kann dabei auch Dateien außerhalb des Ordners lesen.
 
 Das Gespräch liegt nur im Arbeitsspeicher der UI und ist nach ihrem Beenden weg. Was bleiben soll, gehört als Anmerkung oder Antwort ins Issue.
 
