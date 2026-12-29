@@ -34,7 +34,7 @@ class CheckTests(unittest.TestCase):
     def git(self, *args):
         subprocess.run(['git', '-C', str(self.root), *args], check=True, capture_output=True)
 
-    def lines(self):
+    def lines(self, **options):
         real = c.run
 
         def run(*command, **kwargs):
@@ -49,7 +49,7 @@ class CheckTests(unittest.TestCase):
         with (patch.object(c, 'run', run), patch.object(c.shutil, 'which', lambda name: name),
               patch.object(registry, 'open_source', lambda root, cfg: (cfg, self.bot)),
               patch.object(registry, 'open_source_as_person', lambda root, cfg: (cfg, person))):
-            complete = c.check(self.root, said.append)
+            complete = c.check(self.root, said.append, **options)
         return complete, '\n'.join(said)
 
     def test_complete_setup(self):
@@ -57,6 +57,19 @@ class CheckTests(unittest.TestCase):
         self.assertTrue(complete, text)
         self.assertIn('Dein persönlicher Zugang: anna', text)
         self.assertIn('Worker erreichen nur gitlab.example.test', text)
+
+    def test_a_real_run_only_after_everything_else_is_fine(self):
+        worked = {'type': 'item.completed', 'item': {'type': 'command_execution', 'command': 'python3 analyst_source.py check', 'exit_code': 0}}
+        refused = {'type': 'error', 'message': 'model not available'}
+        for events, complete, expected in (([worked], True, 'Echter Lauf je Modell: gpt-'), ([], False, 'Bothelfer aber nicht')):
+            self.answers['exec'] = '\n'.join(map(json.dumps, events))
+            done, text = self.lines(with_ai=True)
+            self.assertEqual(done, complete, text)
+            self.assertIn(expected, text)
+        self.assertEqual(c.failure([worked, refused]), 'model not available')
+        self.assertNotIn('Echter Lauf je Modell', self.lines()[1])
+        self.answers['sandbox'] = 'git\n'
+        self.assertIn('folgt, sobald', self.lines(with_ai=True)[1])
 
     def test_ssh_clone_stops_with_the_expected_address(self):
         self.git('remote', 'set-url', 'origin', 'git@gitlab.example.test:team/shop.git')
@@ -100,6 +113,11 @@ class GitLabRightsTests(unittest.TestCase):
 
     def test_missing_labels(self):
         self.assertEqual(self.bot({}, [n for n in PHASE_LABELS if n != 'RE-QS']).missing_labels(), ['RE-QS'])
+
+    def test_the_setup_skill_names_every_label(self):
+        text = (Path(__file__).resolve().parents[1] / '.agents/skills/initialize-factory/SKILL.md').read_text(encoding='utf-8')
+        for name, (color, _) in PHASE_LABELS.items():
+            self.assertIn(f'| `{name}` | `#{color}` |', text)
 
 
 if __name__ == '__main__':

@@ -18,7 +18,7 @@ Fast alle liegen in `scripts/`. Mit `--help` erklärt sich jedes davon selbst, a
 
 | Skript | Wofür |
 | --- | --- |
-| `factory_check.py` | Prüft, ob auf diesem Rechner alles für den Dauerbetrieb bereit ist, und nennt, was fehlt |
+| `factory_check.py` | Prüft, ob auf diesem Rechner alles für den Dauerbetrieb bereit ist, und nennt, was fehlt. Mit `--mit-ki` arbeitet zusätzlich jedes Codex-Modell einmal kurz |
 | `factory_dispatch.py` | Startet Worker: im Dauerbetrieb mit `watch` oder einmalig für ein Issue (so ruft es GitHub Actions auf) |
 | `factory_klaerung.py` | Öffnet die Klärungs-UI im Browser, in der du Fragen beantwortest |
 | `factory_activity.py` | Zeigt mit `list` oder `serve`, was die Worker getan haben |

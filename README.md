@@ -53,6 +53,7 @@ Stand: 15. Dezember 2026. Der Methodenentwurf wird anhand verallgemeinerbarer An
 | [Austausch mit Azure DevOps](azure-devops.md) | Feature aus Azure DevOps übernehmen und fertige PBIs ohne interne IDs zum Kopieren ausgeben |
 | [Feature-Vorgang](feature-vorgang.md) | Erprobungsablauf von der Featureidee zum bestätigten fachlichen Umfang, mit Labels und Übergabegrenze |
 | [Fachprojekt starten](factory-start.md) | „Initialisiere die Factory“: automatische Projektanbindung, danach erster Analystenauftrag und Dialogprüfung |
+| [Erster Einsatz in der Firma](erster-einsatz.md) | Prüfauftrag, mit dem Codex den RE durch Einrichtung, Prüfung und Probelauf bis zur Entscheidung führt |
 | [Weiteren RE onboarden](onboarding-re.md) | Schritte für macOS, Windows und Linux: persönliche Anmeldung, lokale Skills, Botzugang und erster gemeinsamer Durchlauf |
 | [Factory aktualisieren](factory-start.md#bestehende-anbindung-aktualisieren) | Expliziter Versionswechsel mit Erhaltung lokaler Anpassungen und Update-MR |
 | [Feature-Issue-Template](.gitlab/issue_templates/Feature.md) | Direkt in GitLab nutzbare Vorlage für ein Feature-Issue |
