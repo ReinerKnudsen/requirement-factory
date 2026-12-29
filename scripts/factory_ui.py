@@ -1,14 +1,15 @@
-"""The UI-Designer: designs the screens of an accepted feature (ui-designer.md, DEC-021).
+"""Der UI-Designer: entwirft die Oberfläche eines angenommenen Features (ui-designer.md, DEC-021).
 
-Whether a feature needs a UI says the Requirements Designer, in one line of the README of its
-PBI folder; the RE confirms it by accepting the elaboration:
+Ob ein Feature eine Oberfläche braucht, sagt der Requirements Designer in einer Zeile der README
+seiner PBI-Ablage. Der RE bestätigt sie, indem er die Ausarbeitung annimmt:
 
     UI: nötig für PBI-2-01 und -02, weil eine Person dort Retouren annimmt.
     UI: vorhanden, der angenommene Entwurf passt weiterhin.
     UI: nicht nötig, weil das System die Frist allein prüft.
 
-Everything else is read from Git too, so every machine sees the same state. The draft lies in
-ui-design/entwuerfe/feature-<issue>/ on a branch <engine>/re-ui-<issue>-..., until the RE accepts it.
+Auch alles Weitere wird aus Git gelesen, damit jeder Rechner denselben Stand sieht. Der Entwurf
+liegt in ui-design/entwuerfe/feature-<issue>/ auf einem Branch <engine>/re-ui-<issue>-..., bis der
+RE ihn annimmt.
 """
 from __future__ import annotations
 
@@ -23,45 +24,113 @@ ROLE='UI-Designer'
 PHASE='RE-UI-Design'
 AREA='ui-design/'
 PROTOTYPE='prototyp.html'
-# What the accepted draft changes in the PBIs. The Requirements Designer deletes it once it is worked in.
+# Was der angenommene Entwurf an den PBIs ändert. Der Requirements Designer löscht die Datei, sobald
+# alles eingearbeitet ist.
 CONSEQUENCES='folgen.md'
 NEED=re.compile(r'^[ \t>*_-]*UI:[ \t*_]*(nicht nötig|vorhanden|nötig)\b',re.MULTILINE)
 
 
 def git(root,*args):
+    """Führt einen Git-Befehl aus und bricht bei einem Fehler ab.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        *args (str): Git-Befehl mit Argumenten.
+
+    Returns:
+        str: Ausgabe des Befehls.
+
+    Raises:
+        CalledProcessError: Wenn Git einen Fehler meldet.
+    """
     return subprocess.run(['git','-C',str(root),*args],check=True,capture_output=True,text=True).stdout
 
 
 def folder_of(iid):
+    """Nennt den Ordner des UI-Entwurfs.
+
+    Args:
+        iid (int): Nummer des Feature-Issues.
+
+    Returns:
+        str: Zum Beispiel "ui-design/entwuerfe/feature-2/".
+    """
     return f'{AREA}entwuerfe/feature-{iid}/'
 
 
 def file_at(root,commit,name):
-    """Content of a file in a commit, or None."""
+    """Liest eine Datei aus einem Commit, ohne ihn auszuchecken.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        commit (str): Commit oder Branch, in dem gelesen wird.
+        name (str): Pfad der Datei.
+
+    Returns:
+        str | None: Inhalt oder None, wenn es sie dort nicht gibt.
+    """
     found=subprocess.run(['git','-C',str(root),'show',f'{commit}:{name}'],capture_output=True,text=True)
     return found.stdout if found.returncode==0 else None
 
 
 def last_change(root,commit,folder):
+    """Findet den letzten Commit, der einen Ordner geändert hat.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        commit (str): Commit oder Branch, in dem gelesen wird.
+        folder (str): Pfad des Ordners.
+
+    Returns:
+        str: Commit; leer, wenn es keinen gibt.
+    """
     return git(root,'log','-1','--format=%H',commit,'--',folder).strip()
 
 
 def pbi_folder(root,commit,iid):
+    """Findet den Ordner mit den PBIs eines Features.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        commit (str): Commit oder Branch, in dem gelesen wird.
+        iid (int): Nummer des Feature-Issues.
+
+    Returns:
+        str | None: Pfad des Ordners oder None.
+    """
     names=git(root,'ls-tree','-r','-z','--name-only',commit).split('\0')
     return next((str(PurePosixPath(n).parent) for n in names if junior.is_pbi(iid,n)),None)
 
 
 def need(root,commit,iid):
-    """'nötig', 'vorhanden', 'nicht nötig', or None if the Requirements Designer has not decided yet."""
+    """Liest, ob das Feature laut Requirements Designer eine Oberfläche braucht.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        commit (str): Commit oder Branch, in dem gelesen wird.
+        iid (int): Nummer des Feature-Issues.
+
+    Returns:
+        str | None: "nötig", "vorhanden", "nicht nötig" oder None, wenn noch nichts entschieden ist.
+    """
     folder=pbi_folder(root,commit,iid)
     found=folder and NEED.search(file_at(root,commit,f'{folder}/README.md') or '')
     return found[1] if found else None
 
 
 def due(root,commit,iid):
-    """True if the accepted PBIs ask for a UI and no accepted draft is based on them.
+    """Prüft, ob ein UI-Entwurf fällig ist.
 
-    PBIs that changed after the draft count as new work only while their line still says "nötig".
+    Das ist so, wenn die angenommenen PBIs eine Oberfläche verlangen und kein angenommener Entwurf auf
+    ihnen beruht. Ändern sich PBIs nach dem Entwurf, zählt das nur, solange dort noch "nötig" steht.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        commit (str): Commit oder Branch, in dem gelesen wird.
+        iid (int): Nummer des Feature-Issues.
+
+    Returns:
+        bool: True, wenn der UI-Designer starten soll.
     """
     if need(root,commit,iid)!='nötig':return False
     draft=last_change(root,commit,folder_of(iid))
@@ -70,21 +139,61 @@ def due(root,commit,iid):
 
 
 def has_prototype(root,commit,iid):
-    """False while only the flow and the sketches exist (first stage)."""
+    """Prüft, ob es schon einen Prototyp gibt; in der ersten Stufe gibt es nur Ablauf und Skizzen.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        commit (str): Commit oder Branch, in dem gelesen wird.
+        iid (int): Nummer des Feature-Issues.
+
+    Returns:
+        bool: True, wenn der Prototyp vorhanden ist.
+    """
     return file_at(root,commit,folder_of(iid)+PROTOTYPE) is not None
 
 
 def has_consequences(root,commit,iid):
+    """Prüft, ob der Entwurf Folgen für die PBIs festhält, die noch einzuarbeiten sind.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        commit (str): Commit oder Branch, in dem gelesen wird.
+        iid (int): Nummer des Feature-Issues.
+
+    Returns:
+        bool: True, wenn folgen.md Text enthält.
+    """
     return bool((file_at(root,commit,folder_of(iid)+CONSEQUENCES) or '').strip())
 
 
 def foreign_files(root,base,branch):
-    """Files outside ui-design/ that the draft branch changes; accepting a draft must not merge them."""
+    """Sucht Dateien außerhalb von ui-design/, die der Entwurfs-Branch ändert.
+
+    Die Annahme eines Entwurfs darf solche Dateien nicht mitmergen.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+        base (str): Vergleichsstand, zum Beispiel "origin/main".
+        branch (str): Branch des Entwurfs.
+
+    Returns:
+        list[str]: Pfade der fremden Dateien.
+    """
     return [n for n in git(root,'diff','--name-only','-z',f'{base}...{branch}').split('\0') if n and not n.startswith(AREA)]
 
 
 def request_text(iid,title,issue,accepted):
-    """Title and body of the pull/merge request that carries the draft."""
+    """Formuliert Titel und Beschreibung des Requests, der den Entwurf trägt.
+
+    Args:
+        iid (int): Nummer des Feature-Issues.
+        title (str): Titel des Issues.
+        issue (str): URL des Issues.
+        accepted (str): Name des Labels für die Annahme.
+
+    Returns:
+        tuple[str, str]: Titel und Beschreibung.
+    """
     return (f'UI-Entwurf zu Issue #{iid}: {title}'.strip(),
             f'Entwurf des UI-Designers zu Feature-Issue #{iid} ({issue}).\n\n'
             'Der Request bleibt bis zu deiner Annahme ein Entwurf; hier ist nichts zu tun. '
@@ -94,7 +203,26 @@ def request_text(iid,title,issue,accepted):
 
 
 def prompt(project,iid,issue,event,run_id,helper,access,base,accepted,request=None,review=False):
-    """The assignment. `review` continues a presented draft: the RE commented on it or agreed to the first stage."""
+    """Baut den Auftrag des UI-Designers.
+
+    Args:
+        project (str): URL des Projekts.
+        iid (int): Nummer des Feature-Issues.
+        issue (str): URL des Issues.
+        event (str | int): Kennung des auslösenden Ereignisses, zum Beispiel eines Labels oder
+            Kommentars.
+        run_id (str): Lauf-ID aus dem Journal (factory_activity).
+        helper (Path): Skript des Bothelfers.
+        access (str): Argumente für den Bothelfer.
+        base (str): Name des Hauptbranches.
+        accepted (str): Name des Labels für die Annahme.
+        request (str | None): URL des Requests, falls es ihn schon gibt.
+        review (bool): True setzt einen vorgelegten Entwurf fort; der RE hat ihn kommentiert oder die
+            erste Stufe bestätigt.
+
+    Returns:
+        str: Der vollständige Prompt.
+    """
     factory=Path(__file__).resolve().parents[1]
     folder=folder_of(iid)
     task=(f'Auftrag ist die Fortsetzung deines UI-Entwurfs zu Issue {iid} ({issue}) im Projekt {project}: Der RE hat ihn kommentiert oder die erste Stufe bestätigt (Ereignis {event}). Dein Branch ist ausgecheckt. '

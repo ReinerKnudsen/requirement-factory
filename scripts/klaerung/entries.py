@@ -1,12 +1,12 @@
-"""Finds what an id such as R-07 or DEP-12 stands for in the PBIs and domain models.
+"""Findet heraus, wofür eine Kennung wie R-07 oder DEP-12 in PBIs und Fachmodellen steht.
 
-Three places define an id:
+Eine Kennung wird an genau drei Stellen festgelegt:
 
-    | R-07 | Eine Retoure ist binnen 14 Tagen möglich. |      first cell of a table row
-    * Jede Retoure hat eine Kennung. (AK-12-01-03)          end of a list item, its sub-items belong to it
-    # PBI-12-01 Retoure annehmen                            title of a file
+    | R-07 | Eine Retoure ist binnen 14 Tagen möglich. |      erste Zelle einer Tabellenzeile
+    * Jede Retoure hat eine Kennung. (AK-12-01-03)          Ende eines Listenpunkts, samt Unterpunkten
+    # PBI-12-01 Retoure annehmen                            Titel einer Datei
 
-Everything else only mentions the id.
+Alles andere erwähnt die Kennung nur.
 """
 from __future__ import annotations
 
@@ -20,22 +20,53 @@ UNESCAPED_PIPE = re.compile(r'(?<!\\)\|')
 
 
 def cells(line):
+    """Zerlegt eine Zeile einer Markdown-Tabelle in ihre Zellen.
+
+    Args:
+        line (str): Zeile mit senkrechten Strichen.
+
+    Returns:
+        list[str]: Inhalte der Zellen.
+    """
     return [cell.replace('\\|', '|').strip() for cell in UNESCAPED_PIPE.split(line.strip().removeprefix('|').removesuffix('|'))]
 
 
 def _row(head, row):
-    """The cells below their column names: '**Regel:** Eine Retoure ist ...'."""
+    """Schreibt eine Tabellenzeile mit ihren Spaltennamen: "**Regel:** Eine Retoure ist ...".
+
+    Args:
+        head (list[str]): Kopfzeile.
+        row (list[str]): Zeile mit der Kennung.
+
+    Returns:
+        str: Markdown-Text.
+    """
     return '\n\n'.join(f'**{name}:** {value}' if name else value for name, value in zip(head[1:], row[1:]) if value)
 
 
 def _title(title, text):
-    """Of a whole file only the title and its first section, which says what it is for."""
+    """Kürzt eine ganze Datei auf Titel und ersten Abschnitt; der sagt, wofür sie da ist.
+
+    Args:
+        title (str): Titel ohne Kennung.
+        text (str): Inhalt der Datei.
+
+    Returns:
+        str: Markdown-Text.
+    """
     section = re.search(r'^## .*\n([\s\S]*?)(?=^## |\Z)', text, re.MULTILINE)
     return '\n\n'.join(filter(None, [f'**{title}**' if title else '', section[1].strip() if section else '']))
 
 
 def entries_of(text):
-    """{id: text} of everything this Markdown file defines."""
+    """Sammelt alles, was eine Markdown-Datei festlegt.
+
+    Args:
+        text (str): Inhalt der Datei.
+
+    Returns:
+        dict[str, str]: Kennung und Erklärung.
+    """
     found = {}
     lines = text.splitlines()
     if lines and lines[0].startswith('# '):
@@ -65,7 +96,14 @@ def entries_of(text):
 
 
 def collect(files):
-    """{id: {text, file, ref}} from (path, text) pairs; the first file that defines an id wins."""
+    """Sammelt die Kennungen mehrerer Dateien; bei doppelten gewinnt die erste Datei.
+
+    Args:
+        files (Iterable[tuple[str, str]]): Pfad und Text.
+
+    Returns:
+        dict[str, dict]: Je Kennung text, file und ref (Nummer des Features oder None).
+    """
     found = {}
     for path, text in files:
         feature = re.match(r'pbis/feature-(\d+)/', path)

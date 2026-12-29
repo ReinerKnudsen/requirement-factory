@@ -1,5 +1,23 @@
 #!/usr/bin/env python3
-"""Local, worktree-shared Factory activity journal and read-only dashboard (stdlib)."""
+"""Das gemeinsame Journal aller Worker-Läufe und eine Webseite, die es anzeigt.
+
+Das Journal ist eine kleine SQLite-Datenbank im .git-Ordner des Fachprojekts. Weil sich alle
+Worktrees diesen Ordner teilen, sehen alle Läufe auf diesem Rechner dasselbe Journal.
+
+Ein Lauf durchläuft feste Zustände (TRANSITIONS):
+
+    queued -> running -> completed, failed oder cancelled
+              running <-> waiting      (wartet auf eine Antwort)
+
+Daneben enthält das Journal die Projektübersicht: kurze Einträge zu Fokus, Entscheidungen und
+Entdeckungen. Das Skript startet selbst keine Worker; nur "track" führt einen Befehl aus, der
+ausdrücklich angegeben wird.
+
+Beispiele:
+
+    python3 scripts/factory_activity.py --project-root . list
+    python3 scripts/factory_activity.py --project-root . serve      Übersicht im Browser
+"""
 from __future__ import annotations
 
 import argparse
@@ -26,10 +44,23 @@ TRANSITIONS = {
 
 
 def now():
+    """Liefert die aktuelle Zeit in UTC.
+
+    Returns:
+        str: Zeitpunkt im ISO-Format.
+    """
     return datetime.now(timezone.utc).isoformat(timespec='microseconds')
 
 
 def location(root):
+    """Ermittelt den Ort des Journals; für alle Worktrees eines Projekts ist es derselbe.
+
+    Args:
+        root (Path): Wurzelordner des Fachprojekts.
+
+    Returns:
+        Path: Pfad der Datenbank im gemeinsamen .git-Ordner.
+    """
     root = Path(root).resolve()
     common = subprocess.check_output(
         ['git', '-C', str(root), 'rev-parse', '--git-common-dir'],
@@ -39,6 +70,17 @@ def location(root):
 
 @contextmanager
 def database(path):
+    """Öffnet das Journal für einen zusammenhängenden Schreibvorgang.
+
+    Verwendung: with database(path) as con: ... Am Ende des Blocks wird alles gespeichert. Tritt ein
+    Fehler auf, wird alles zurückgenommen. Fehlende Tabellen entstehen beim ersten Öffnen.
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+
+    Yields:
+        sqlite3.Connection: Verbindung, solange der Block läuft.
+    """
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
     con = sqlite3.connect(path, timeout=15)
@@ -81,6 +123,18 @@ def database(path):
 
 
 def read_run(con, run_id):
+    """Liest einen Lauf.
+
+    Args:
+        con (sqlite3.Connection): Offene Verbindung zum Journal.
+        run_id (str): Lauf-ID aus dem Journal (factory_activity).
+
+    Returns:
+        dict: Der Eintrag aus der Tabelle runs.
+
+    Raises:
+        ValueError: Wenn es die Lauf-ID nicht gibt.
+    """
     row = con.execute('SELECT * FROM runs WHERE id=?', (run_id,)).fetchone()
     if row is None:
         raise ValueError('Unbekannte Auftrags-ID.')
@@ -88,6 +142,23 @@ def read_run(con, run_id):
 
 
 def create(path, *, role, title, issue='', input_ref='', workspace='', session=''):
+    """Meldet einen neuen Lauf an; er beginnt im Zustand "queued".
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+        role (str): Rolle, zum Beispiel "Analyst".
+        title (str): Kurze Bezeichnung des Auftrags.
+        issue (str): URL des Issues.
+        input_ref (str): Stand der Eingaben, zum Beispiel Ereignis und Commit.
+        workspace (str): Arbeitsordner.
+        session (str): Kennung der ausführenden Sitzung.
+
+    Returns:
+        dict: Der neue Eintrag samt Lauf-ID.
+
+    Raises:
+        ValueError: Wenn Rolle, Titel oder Eingabestand fehlen.
+    """
     if not role.strip() or not title.strip() or not input_ref.strip():
         raise ValueError('Rolle, Auftrag und Eingabestand sind erforderlich.')
     at, run_id = now(), str(uuid.uuid4())
@@ -101,6 +172,23 @@ def create(path, *, role, title, issue='', input_ref='', workspace='', session='
 
 
 def change(path, run_id, state, detail='', result='', expected_version=None):
+    """Setzt einen Lauf in einen neuen Zustand und hält das Ereignis fest.
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+        run_id (str): Lauf-ID aus dem Journal (factory_activity).
+        state (str): Neuer Zustand aus STATES.
+        detail (str): Grund; Pflicht bei waiting, failed und cancelled.
+        result (str): Verweis auf das Ergebnis; Pflicht bei completed.
+        expected_version (int | None): Zuletzt gelesene Version; None prüft sie nicht.
+
+    Returns:
+        dict: Der geänderte Eintrag.
+
+    Raises:
+        ValueError: Wenn der Übergang nicht erlaubt ist, eine Angabe fehlt oder sich der Lauf inzwischen
+            geändert hat.
+    """
     with database(path) as con:
         row = read_run(con, run_id)
         if expected_version is not None and row['version'] != expected_version:
@@ -123,6 +211,15 @@ def change(path, run_id, state, detail='', result='', expected_version=None):
 
 
 def heartbeat(path, run_id):
+    """Meldet, dass ein laufender Auftrag noch arbeitet.
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+        run_id (str): Lauf-ID aus dem Journal (factory_activity).
+
+    Raises:
+        ValueError: Wenn der Lauf nicht im Zustand "running" ist.
+    """
     with database(path) as con:
         row = read_run(con, run_id)
         if row['status'] != 'running':
@@ -131,7 +228,21 @@ def heartbeat(path, run_id):
 
 
 def put_overview(path, item):
-    """Version-checked assistant-maintained reading view, not a second backlog."""
+    """Legt einen Eintrag der Projektübersicht an oder schreibt ihn fort.
+
+    Die Übersicht ist eine Lesehilfe, die die Assistenten pflegen, kein zweites Backlog.
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+        item (dict): id, kind, title, summary, source, expected_version und wahlweise recommendation.
+
+    Returns:
+        dict: Der gespeicherte Eintrag.
+
+    Raises:
+        ValueError: Wenn Angaben ungültig sind, der Eintrag geändert wurde oder es schon einen Fokus
+            gibt.
+    """
     required = {'id', 'kind', 'title', 'summary', 'source', 'expected_version'}
     if not isinstance(item, dict) or not required <= item.keys():
         raise ValueError('Übersichtseintrag benötigt ID, Art, Titel, Kurzstand, Quelle und expected_version.')
@@ -172,6 +283,20 @@ def put_overview(path, item):
 
 
 def close_overview(path, item_id, expected_version, outcome):
+    """Schließt einen Eintrag der Projektübersicht ab.
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+        item_id (str): Kennung des Eintrags.
+        expected_version (int): Zuletzt gelesene Version.
+        outcome (str): Verweis auf das Ergebnis oder die Weiterführung.
+
+    Returns:
+        dict: Der abgeschlossene Eintrag.
+
+    Raises:
+        ValueError: Wenn das Ergebnis fehlt oder der Eintrag geändert oder schon abgeschlossen ist.
+    """
     if not outcome.strip():
         raise ValueError('Erledigung oder Zurückstellung benötigt einen Ergebnis-/Weiterführungsverweis.')
     with database(path) as con:
@@ -188,7 +313,18 @@ def close_overview(path, item_id, expected_version, outcome):
 
 
 def snapshot(path, stale_seconds=120):
-    # Read-only connection: serving the board never changes worker states.
+    """Liest den gesamten Stand für Anzeige und Auswertung.
+
+    Ein laufender Auftrag gilt als veraltet (stale), wenn sein letztes Lebenszeichen zu lange her ist.
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+        stale_seconds (int): Ab so vielen Sekunden ohne Lebenszeichen.
+
+    Returns:
+        dict: runs, events, overview und der Zustand des Dispatchers.
+    """
+    # Nur lesend verbinden: Das Anzeigen ändert nie den Zustand eines Workers.
     con = sqlite3.connect(Path(path).as_uri() + '?mode=ro', uri=True, timeout=15)
     con.row_factory = sqlite3.Row
     try:
@@ -214,11 +350,23 @@ def snapshot(path, stale_seconds=120):
 
 
 def server(path, port=8765):
+    """Baut den kleinen Webserver für die Übersicht; erreichbar nur auf diesem Rechner.
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+        port (int): Port auf 127.0.0.1.
+
+    Returns:
+        ThreadingHTTPServer: Der noch nicht gestartete Server.
+    """
     html = Path(__file__).with_suffix('.html').read_bytes()
 
     class Handler(BaseHTTPRequestHandler):
+        """Beantwortet die Anfragen des Browsers: "/" ist die Seite, "/api/activity" sind die Daten."""
+
         def do_GET(self):
-            # Only same-origin browser reads; no remote binding or mutation endpoint.
+            """Liefert die Seite oder die Daten; fremde Herkunft wird abgelehnt."""
+            # Nur Anfragen von derselben Seite auf diesem Rechner; es gibt keinen Weg, etwas zu ändern.
             host = self.headers.get('Host', '')
             allowed = {f'127.0.0.1:{self.server.server_port}', f'localhost:{self.server.server_port}'}
             origin = self.headers.get('Origin')
@@ -244,13 +392,29 @@ def server(path, port=8765):
             self.wfile.write(body)
 
         def log_message(self, *_):
+            """Unterdrückt die übliche Zeile je Anfrage im Terminal."""
             pass
 
     return ThreadingHTTPServer(('127.0.0.1', port), Handler)
 
 
 def track(path, run_id, command, result, interval=15, workspace=None):
-    """Track an explicitly supplied process; never guesses a worker command."""
+    """Führt einen ausdrücklich angegebenen Befehl aus und hält den Lauf im Journal fest.
+
+    Args:
+        path (Path): Datenbank des Journals (siehe location).
+        run_id (str): Lauf-ID aus dem Journal (factory_activity).
+        command (list[str]): Programm mit Argumenten.
+        result (str): Verweis auf das erwartete Ergebnis.
+        interval (int): Sekunden zwischen zwei Lebenszeichen.
+        workspace (Path | None): Ordner, in dem der Befehl läuft.
+
+    Returns:
+        int: Exitcode des Befehls; 130 bei Strg+C, 127, wenn er nicht starten konnte.
+
+    Raises:
+        ValueError: Wenn Befehl oder Ergebnisverweis fehlen.
+    """
     if not command:
         raise ValueError('Ein expliziter Prozessaufruf nach -- ist erforderlich.')
     if not result.strip():
@@ -259,11 +423,12 @@ def track(path, run_id, command, result, interval=15, workspace=None):
     stop = threading.Event()
 
     def pulse():
+        """Meldet in festen Abständen ein Lebenszeichen, bis der Befehl endet."""
         while not stop.wait(interval):
             try:
                 heartbeat(path, run_id)
             except ValueError:
-                # Waiting is explicit and must not be changed by a heartbeat.
+                # Warten ist ausdrücklich gemeldet; ein Lebenszeichen darf das nicht ändern.
                 pass
             except sqlite3.Error:
                 print('Aktivmeldung fehlgeschlagen; Übersicht kann veraltet sein.', file=sys.stderr)
@@ -288,7 +453,7 @@ def track(path, run_id, command, result, interval=15, workspace=None):
     finally:
         stop.set()
         thread.join()
-    # A supervisor may already have recorded an explicit terminal state.
+    # Der Worker kann inzwischen selbst einen Endzustand gemeldet haben.
     with database(path) as con:
         row = read_run(con, run_id)
     if row['status'] not in TERMINAL:
@@ -303,7 +468,15 @@ def track(path, run_id, command, result, interval=15, workspace=None):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    """Wertet die Kommandozeile aus und führt den gewünschten Befehl aus.
+
+    Args:
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei einem Fehler; bei track der des Befehls.
+    """
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project-root', type=Path, default=Path.cwd())
     sub = parser.add_subparsers(dest='operation', required=True)
     add = sub.add_parser('create', help='Auftrag registrieren, startet keinen Worker')
@@ -331,6 +504,7 @@ def main(argv=None):
     wrapped = sub.add_parser('track')
     wrapped.add_argument('run_id')
     wrapped.add_argument('--result', required=True)
+    # Alles hinter "--" gehört nicht diesem Skript, sondern ist der Befehl für track.
     raw = list(sys.argv[1:] if argv is None else argv)
     command = []
     if '--' in raw:

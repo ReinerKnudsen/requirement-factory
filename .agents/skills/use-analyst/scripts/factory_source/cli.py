@@ -1,9 +1,12 @@
-"""Command line for analysts. Two entry points share one implementation:
+"""Kommandozeile des Bothelfers. Zwei Einstiege teilen sich diese Umsetzung:
 
-  analyst_source.py --project-root <checkout> <command> ...      (reads factory-source.json)
-  analyst_gitlab.py / analyst_linear.py --project-root ... --project-url ... <command>   (older form)
+    analyst_source.py --project-root <checkout> <befehl> ...
+        liest die Quelle aus factory-source.json
+    analyst_gitlab.py / analyst_linear.py --project-root ... --project-url ... <befehl>
+        ältere Form mit ausdrücklicher URL
 
-Output is always one JSON object on stdout; the token is never printed.
+Ablauf: Befehl auswerten (add_commands), verbinden (connect), ausführen (run) und das
+Ergebnis als genau ein JSON-Objekt ausgeben (report). Der Token wird nie ausgegeben.
 """
 from __future__ import annotations
 
@@ -19,6 +22,12 @@ CANONICAL = ('feature', 'dialog', 'draft')
 
 
 def add_commands(parser, canonical):
+    """Legt alle Befehle mit ihren Argumenten an.
+
+    Args:
+        parser (ArgumentParser): Parser, der die Befehle aufnimmt.
+        canonical (bool): True ergänzt die neueren Befehle feature, dialog, draft und features.
+    """
     commands = parser.add_subparsers(dest='operation', required=True)
     commands.add_parser('check')
     commands.add_parser('setup-labels', help='Fehlende RE-Phasenlabels anlegen (GitHub, GitLab)')
@@ -41,6 +50,18 @@ def add_commands(parser, canonical):
 
 
 def run(bot, args):
+    """Führt genau einen Befehl aus.
+
+    Args:
+        bot (Connector): Verbindung zur Quelle.
+        args (Namespace): Ausgewertete Kommandozeile.
+
+    Returns:
+        dict: Ergebnis des Befehls.
+
+    Raises:
+        AccessError: Wenn die Quelle den Befehl nicht kennt oder der Text nicht erlaubt ist.
+    """
     op = args.operation
     if op == 'check': return bot.check()
     if op == 'setup-labels':
@@ -58,6 +79,8 @@ def run(bot, args):
     if op == 'comments': return bot.comments(args.issue, args.page)
     if op == 'phase': return bot.phase(args.issue, args.phase_name, args.expected)
     if op == 'labels': return bot.labels(args.issue, args.add, args.remove)
+    # Ab hier folgen nur noch Befehle, die einen Text aus einer Datei veröffentlichen. Die Datei mit
+    # dem Token darf nie dieser Text sein.
     if args.body_file.resolve() == (args.project_root / ENV_NAME).resolve():
         raise AccessError('Die Zugangsdatei ist kein Beitragstext.')
     text = args.body_file.read_text(encoding='utf-8-sig')
@@ -67,7 +90,17 @@ def run(bot, args):
 
 
 def report(connect, args):
-    """Connect, run, print. Errors are reported without raw responses or secret values."""
+    """Verbindet, führt aus und gibt das Ergebnis aus.
+
+    Fehler erscheinen ebenfalls als JSON, aber ohne Rohantwort der Quelle und ohne Token.
+
+    Args:
+        connect (Callable): Stellt die Verbindung her und gibt (token, bot) zurück.
+        args (Namespace): Ausgewertete Kommandozeile.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei einem Fehler.
+    """
     token = None
     try:
         token, bot = connect()
@@ -81,9 +114,17 @@ def report(connect, args):
 
 
 def legacy_main(impl, argv=None, description=None):
-    """Older helpers: the source is given by --project-url; `impl` is the calling script module.
+    """Führt die älteren Helfer aus, bei denen die Quelle über --project-url kommt.
 
-    The transport is built from impl.Transport, so tests can replace it on the script.
+    Der Transport wird aus impl.Transport gebaut, damit Tests ihn am Skript ersetzen können.
+
+    Args:
+        impl (object): Das aufrufende Skript mit Analyst, Transport und project_location.
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+        description (str | None): Text für --help.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei einem Fehler.
     """
     parser = argparse.ArgumentParser(description=description)
     parser.add_argument('--project-root', type=Path, required=True)
@@ -92,14 +133,28 @@ def legacy_main(impl, argv=None, description=None):
     args = parser.parse_args(argv)
 
     def connect():
+        """Prüft die URL, liest den Token und verbindet.
+
+        Returns:
+            tuple: Token und Connector.
+        """
         impl.project_location(args.project_url)
         token = local_token(args.project_root, impl.Analyst.token_key)
         transport = impl.Transport(*impl.transport_args(args.project_url, token))
         return token, impl.Analyst(args.project_url, token, transport)
+
     return report(connect, args)
 
 
 def main(argv=None):
+    """Führt den Bothelfer mit der Quelle aus factory-source.json aus.
+
+    Args:
+        argv (list[str] | None): Argumente der Kommandozeile; None bedeutet: die echten aus sys.argv.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei einem Fehler.
+    """
     from . import registry
     parser = argparse.ArgumentParser(description='Zugriff des Analysten auf die Requirement-Quelle aus factory-source.json.')
     parser.add_argument('--project-root', type=Path, required=True)
@@ -107,6 +162,12 @@ def main(argv=None):
     args = parser.parse_args(argv)
 
     def connect():
+        """Öffnet die Quelle aus factory-source.json.
+
+        Returns:
+            tuple: Token und Connector.
+        """
         cfg, bot = registry.open_source(args.project_root)
         return bot.token, bot
+
     return report(connect, args)

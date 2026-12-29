@@ -1,4 +1,4 @@
-"""Creates the feature issue for a feature that was read from Azure DevOps."""
+"""Legt das Feature-Issue zu einem Feature an, das aus Azure DevOps gelesen wurde."""
 from __future__ import annotations
 
 import re
@@ -10,18 +10,40 @@ QUICK_ACTION = re.compile(r'^\s*/[a-z_]+\b.*$', re.M)
 
 
 def origin(number):
+    """Bildet die Zeile, die die Herkunft festhält; an ihr erkennt take_over ein schon übernommenes Feature.
+
+    Args:
+        number (int): Nummer des Features in Azure DevOps.
+
+    Returns:
+        str: Die Herkunftszeile.
+    """
     return f'Quelle: Azure DevOps, Feature {number}'
 
 
 def take_over(source, number, title, text):
-    """Create the issue under the RE's own name; returns it. No label: the RE starts the analysis."""
+    """Legt das Issue unter dem Namen des RE an, ohne Label: Die Analyse startet der RE selbst.
+
+    Args:
+        source (Connector): Persönliche Verbindung des RE.
+        number (int): Nummer des Features in Azure DevOps.
+        title (str): Titel.
+        text (str): Beschreibung als reiner Text.
+
+    Returns:
+        dict: Das neue Issue.
+
+    Raises:
+        AccessError: Wenn Angaben fehlen, der Text Befehle oder Markierungen enthält oder das Feature
+            schon übernommen ist.
+    """
     title, text = ' '.join(title.split()), text.strip()
     if not title or not text:
         raise AccessError('Titel und Beschreibung dürfen nicht leer sein.')
     if START in text or END in text:
         raise AccessError('Der Text enthält die Abschnittsmarkierungen der Factory; bitte diese Zeilen entfernen.')
     action = QUICK_ACTION.search(text)
-    if action:  # GitLab would run "/label ~RE-Eingang" instead of showing it
+    if action:  # GitLab würde "/label ~RE-Eingang" ausführen, statt es anzuzeigen
         raise AccessError(f'GitLab würde diese Zeile als Befehl ausführen: „{action[0].strip()}“. Bitte umformulieren.')
     for issue in source.open_issues():
         if origin(number) in (issue.get('description') or '').splitlines():

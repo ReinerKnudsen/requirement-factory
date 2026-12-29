@@ -1,7 +1,7 @@
-"""Ticket layout every source shares.
+"""Aufbau der Issue-Beschreibung, für alle Quellen gleich.
 
-The description has two parts. People write the "Anliegen" freely; the Factory
-only ever replaces the text between the two markers:
+Die Beschreibung hat zwei Teile. Das "Anliegen" schreiben Menschen frei; die Factory ersetzt
+immer nur den Text zwischen den beiden Markierungen:
 
     Anliegen
     - Was soll erreicht werden, für wen, warum
@@ -20,7 +20,14 @@ END = '=== Ende RE-Entwurf ==='
 
 
 def draft_of(body):
-    """The current Factory draft, or None if the ticket has none yet."""
+    """Liefert den aktuellen Entwurf der Factory.
+
+    Args:
+        body (str | None): Vollständige Beschreibung des Issues.
+
+    Returns:
+        str | None: Text zwischen den Markierungen oder None, wenn es noch keinen Entwurf gibt.
+    """
     body = body or ''
     if START not in body:
         return None
@@ -30,18 +37,39 @@ def draft_of(body):
 
 
 def request_of(body):
-    """What people wrote: the description without the Factory draft."""
+    """Liefert, was Menschen geschrieben haben: die Beschreibung ohne den Factory-Entwurf.
+
+    Args:
+        body (str | None): Vollständige Beschreibung des Issues.
+
+    Returns:
+        str: Das Anliegen.
+    """
     head, _, rest = (body or '').partition(START)
     return (head.rstrip() + '\n' + rest.partition(END)[2].strip()).strip()
 
 
 def merge_draft(body, draft):
-    """Return the description with only the Factory section replaced; everything else stays byte for byte."""
+    """Ersetzt in der Beschreibung nur den Factory-Abschnitt.
+
+    Alles außerhalb der Markierungen bleibt Zeichen für Zeichen erhalten. Gibt es noch keinen
+    Abschnitt, wird er unten angehängt.
+
+    Args:
+        body (str | None): Vollständige Beschreibung des Issues.
+        draft (str): Neuer Entwurf ohne Markierungen.
+
+    Returns:
+        str: Die neue vollständige Beschreibung.
+
+    Raises:
+        AccessError: Wenn Markierungen fehlen, doppelt sind oder im Entwurf selbst vorkommen.
+    """
     body, draft = body or '', draft.strip('\n')
     if START in draft or END in draft:
         raise AccessError('Der Entwurf darf die Abschnittsmarkierungen nicht selbst enthalten.')
-    # Blank line before the end marker: Markdown sources (Linear) would otherwise pull it
-    # into a trailing list item.
+    # Leerzeile vor der Endmarkierung: Quellen mit Markdown (Linear) würden sie sonst
+    # in den letzten Listenpunkt hineinziehen.
     block = f'{START}\n{draft}\n\n{END}'
     if body.count(START) > 1 or body.count(END) > 1:
         raise AccessError('Mehrere Factory-Abschnitte in der Beschreibung; bitte von Hand bereinigen.')

@@ -1,8 +1,11 @@
-"""The Integrator: coordinates changes between features (DEC-020).
+"""Der Integrator: hält Änderungen zwischen mehreren Features zusammen (DEC-020).
 
-It finds need for action and hands it to the Analyst or the Requirements Designer; it never
-changes a concept, a model or a PBI itself. It keeps no state of its own: whatever happened in
-a feature after its last comment there has not been looked at yet.
+Er erkennt, wo Handlungsbedarf besteht, und gibt ihn an den Analysten oder den Requirements
+Designer weiter. Konzept, Modelle und PBIs ändert er nie selbst. Er führt keinen eigenen Stand:
+Was in einem Feature nach seinem letzten Kommentar passiert ist, hat er noch nicht angesehen.
+
+Dieses Modul entscheidet, ob ein Lauf nötig ist (due), und baut den Auftrag (prompt).
+Gestartet wird er von factory_dispatch.launch_integrator.
 """
 from __future__ import annotations
 
@@ -14,29 +17,44 @@ import factory_dialog as dialog
 ROLE='Integrator'
 APPROVED_WORK='RE-Design'
 ACCEPTED='RE-Ausarbeitung-bestaetigt'
-# The PBIs are accepted, the UI-Designer works on the screens: not finished, but its effects on others count.
+# Die PBIs sind angenommen, der UI-Designer arbeitet noch: nicht fertig, aber die Wirkung auf andere zählt.
 UI_WORK='RE-UI-Design'
-# So many finished features without a look at them start the regular check.
+# So viele fertige Features ohne gemeinsamen Blick lösen die regelmäßige Prüfung aus.
 REGULAR_AFTER=3
 
 
 @dataclass
 class Source:
-    """A feature whose latest work the Integrator has not seen."""
+    """Ein Feature, dessen neueste Arbeit der Integrator noch nicht gesehen hat."""
     iid: int
     title: str
     phase: str
-    reach: set = field(default_factory=set)  # other features named by the workers
-    followed_up: bool = False                # a hint of the Integrator was worked in and accepted
-    last_round: bool = False                 # after this one a person has to decide
+    reach: set = field(default_factory=set)  # andere Features, die die Worker genannt haben
+    followed_up: bool = False                # ein Hinweis des Integrators wurde eingearbeitet und angenommen
+    last_round: bool = False                 # nach dieser Runde muss ein Mensch entscheiden
 
     @property
     def urgent(self):
+        """Sagt, ob dieses Feature sofort einen Lauf auslöst.
+
+        Returns:
+            bool: True, wenn andere Features betroffen sind oder ein Hinweis eingearbeitet wurde.
+        """
         return bool(self.reach) or self.followed_up
 
 
 def unseen(iid,title,phase,contributions):
-    """The Source for one issue, or None if there is nothing new or its workers are still busy."""
+    """Prüft, ob es in einem Issue Arbeit gibt, die der Integrator noch nicht kennt.
+
+    Args:
+        iid (int): Nummer des Feature-Issues.
+        title (str): Titel des Issues.
+        phase (str): RE-Phase des Issues.
+        contributions (list[Contribution]): Kommentare des Issues.
+
+    Returns:
+        Source | None: Das Feature; None, wenn es nichts Neues gibt oder noch jemand daran arbeitet.
+    """
     items=dialog.ordered(contributions)
     last=max((i for i,c in enumerate(items) if dialog.by_integrator(c)),default=-1)
     work=[c for c in items[last+1:] if dialog.by_worker(c)]
@@ -55,10 +73,17 @@ def unseen(iid,title,phase,contributions):
 
 
 def due(bot,known_phases):
-    """(reason, sources) for the next run; reason is None if there is no need for one.
+    """Entscheidet, ob ein Lauf nötig ist.
 
-    Cross-feature work starts it right away, finished features once REGULAR_AFTER have gathered.
-    A run always covers everything that is waiting.
+    Feature-übergreifende Arbeit startet ihn sofort, fertige Features erst, wenn REGULAR_AFTER
+    zusammengekommen sind. Ein Lauf nimmt immer alles mit, was gerade wartet.
+
+    Args:
+        bot (Connector): Verbindung zur Requirement-Quelle mit den Rechten des Projektbots.
+        known_phases (set[str]): Alle RE-Phasenlabels.
+
+    Returns:
+        tuple[str | None, list[Source]]: Anlass (None = kein Lauf nötig) und wartende Features.
     """
     waiting=[]
     for issue in bot.open_issues():
@@ -72,6 +97,14 @@ def due(bot,known_phases):
 
 
 def describe(source):
+    """Beschreibt ein Feature in einer Zeile für den Prompt.
+
+    Args:
+        source (Source): Das Feature.
+
+    Returns:
+        str: Eine Listenzeile.
+    """
     parts=[f'- #{source.iid} „{source.title}“ ({source.phase})']
     if source.reach:parts.append('laut Worker betroffen: '+', '.join(f'#{n}' for n in sorted(source.reach)))
     if source.followed_up:parts.append('hat einen Änderungshinweis von dir eingearbeitet: Ergebnis prüfen lassen, falls es nicht passt')
@@ -81,6 +114,20 @@ def describe(source):
 
 
 def prompt(bot,reason,sources,run_id,folder,helper,access):
+    """Baut den Auftrag des Integrators.
+
+    Args:
+        bot (Connector): Verbindung zur Requirement-Quelle mit den Rechten des Projektbots.
+        reason (str): Anlass des Laufs.
+        sources (list[Source]): Features, von denen der Lauf ausgeht.
+        run_id (str): Lauf-ID aus dem Journal (factory_activity).
+        folder (Path): Arbeitsordner des Laufs.
+        helper (Path): Skript des Bothelfers.
+        access (str): Argumente für den Bothelfer.
+
+    Returns:
+        str: Der vollständige Prompt.
+    """
     factory=Path(__file__).resolve().parents[1]
     return f'''Du bist der projektgebundene Integrator im Projekt {bot.project["web_url"]}. Anlass: {reason}.
 Diese Features sind Ausgangspunkt deines Laufs:
@@ -97,7 +144,16 @@ Deine Lauf-ID ist {run_id}; der Lauf wird vom Starter überwacht. Das gemeinsame
 
 
 def missing_notes(bot,sources,seen):
-    """Sources in which the finished run left no check note; `seen` maps issue -> comment ids from before."""
+    """Sucht Features, in denen der beendete Lauf keinen Prüfvermerk hinterlassen hat.
+
+    Args:
+        bot (Connector): Verbindung zur Requirement-Quelle mit den Rechten des Projektbots.
+        sources (list[Source]): Features, von denen der Lauf ausgeht.
+        seen (dict[int, set[str]]): Je Issue die Kommentar-IDs von vor dem Lauf.
+
+    Returns:
+        list[Source]: Features ohne neuen Vermerk.
+    """
     return [s for s in sources
             if not any(dialog.by_integrator(c) and dialog.marker(c)==dialog.CHECK_NOTE and c.id not in seen[s.iid]
                        for c in bot.contributions(s.iid))]

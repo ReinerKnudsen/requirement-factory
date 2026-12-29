@@ -1,5 +1,15 @@
 #!/usr/bin/env python3
-"""Install pinned Factory skills locally; never copies product data or secrets."""
+"""Installiert die Skills der Factory in den persönlichen Skill-Ordner einer KI.
+
+Kopiert wird immer ein fester Git-Stand der Factory, nie der Arbeitsordner. Produktdaten und
+Geheimnisse werden nicht kopiert. Neben jedem Skill liegt danach ein Nachweis (RECORD) mit den
+Prüfsummen. Daran erkennt die nächste Installation, ob jemand eine Datei von Hand geändert hat;
+solche Änderungen werden nie überschrieben.
+
+Beispiel:
+
+    python3 scripts/install_factory_skills.py --for claude --with-maintenance
+"""
 from __future__ import annotations
 
 import argparse
@@ -12,20 +22,56 @@ import sys
 RECORD = '.factory-skill-install.json'
 SELECTED = ('use-analyst', 'azure-devops')
 MAINTENANCE = ('initialize-factory', 'update-factory')
-# Where each AI looks for personal skills.
+# Hier sucht jede KI ihre persönlichen Skills.
 SKILL_DIRS = {'claude': Path.home()/'.claude/skills', 'codex': Path.home()/'.codex/skills',
               'mistral': Path.home()/'.vibe/skills'}
 
 
 def git(root, *args):
+    """Führt einen Git-Befehl aus und liefert seine Ausgabe.
+
+    Args:
+        root (Path): Ordner des Repositorys.
+        *args (str): Git-Befehl mit Argumenten.
+
+    Returns:
+        bytes: Unveränderte Ausgabe.
+
+    Raises:
+        CalledProcessError: Wenn Git einen Fehler meldet.
+    """
     return subprocess.check_output(['git', '-C', str(root), *args], stderr=subprocess.PIPE)
 
 
 def digest(data):
+    """Bildet die SHA-256-Prüfsumme.
+
+    Args:
+        data (bytes): Inhalt einer Datei.
+
+    Returns:
+        str: Prüfsumme als Hex-Text.
+    """
     return hashlib.sha256(data).hexdigest()
 
 
 def install(root, revision, destination, maintenance=False):
+    """Installiert oder aktualisiert die Skills in einem Ordner.
+
+    Zuerst werden alle Skills geprüft, danach wird geschrieben. Bei einem Problem bleibt alles, wie es war.
+
+    Args:
+        root (Path): Lokaler Checkout der Factory.
+        revision (str): Version, die installiert wird, zum Beispiel "HEAD".
+        destination (Path): Skill-Ordner der KI.
+        maintenance (bool): True installiert auch die Skills zum Einrichten und Aktualisieren.
+
+    Returns:
+        dict: Installierter Commit, Skills und geänderte Dateien.
+
+    Raises:
+        ValueError: Wenn ein Skill fehlt, ein Link im Weg ist oder eine Datei von Hand geändert wurde.
+    """
     root, destination = Path(root).resolve(), Path(destination).expanduser().resolve()
     if revision.startswith('-'):
         raise ValueError('Ungültige Quellreferenz.')
@@ -34,6 +80,7 @@ def install(root, revision, destination, maintenance=False):
     plans = []
     for name in names:
         prefix = f'.agents/skills/{name}/'
+        # Dateien des Skills direkt aus dem Git-Stand lesen; nur normale Dateien sind erlaubt.
         entries = git(root, 'ls-tree', '-rz', commit, '--', prefix).split(b'\0')
         files = {}
         for entry in filter(None, entries):
@@ -50,6 +97,7 @@ def install(root, revision, destination, maintenance=False):
         target = destination/name
         if target.is_symlink():
             raise ValueError(f'Vorhandener Skill ist ein symbolischer Link: {name}')
+        # Welche Prüfsummen hat die letzte Installation hinterlassen?
         previous = {}
         record = target/RECORD
         reference_path = target/'references/local-factory.json'
@@ -61,7 +109,8 @@ def install(root, revision, destination, maintenance=False):
             if not isinstance(previous, dict) or any(Path(p).is_absolute() or '..' in Path(p).parts for p in previous):
                 raise ValueError('Ungültiger lokaler Installationsnachweis.')
         else:
-            # Adopt only byte-identical legacy files from a recorded trusted source version.
+            # Dateien aus älteren Installationen nur übernehmen, wenn sie der dort vermerkten
+            # Factory-Version genau entsprechen.
             legacy = reference_path if reference_path.exists() else destination/'initialize-factory/references/local-factory.json'
             if legacy.exists() and not legacy.is_symlink():
                 binding = json.loads(legacy.read_text())
@@ -73,6 +122,8 @@ def install(root, revision, destination, maintenance=False):
                                 previous[relative] = digest(git(root, 'show', f'{old_ref}:{prefix}{relative}'))
                             except subprocess.CalledProcessError:
                                 pass
+        # Jede vorhandene Datei muss der alten oder der neuen Fassung entsprechen, sonst wurde sie
+        # angepasst.
         for relative in set(files) | set(previous):
             path = target/relative
             if path.is_symlink() or any(parent.is_symlink() for parent in path.parents if parent != destination and destination in parent.parents):
@@ -85,7 +136,7 @@ def install(root, revision, destination, maintenance=False):
                 if actual not in allowed:
                     raise ValueError(f'Lokale Skill-Anpassung erhalten; vor Update abgleichen: {name}/{relative}')
         plans.append((name, target, files, previous))
-    # All selected skills have passed preflight before any writes occur.
+    # Erst schreiben, wenn alle ausgewählten Skills die Prüfung bestanden haben.
     changed = []
     for name, target, files, previous in plans:
         for relative, content in files.items():
@@ -99,6 +150,7 @@ def install(root, revision, destination, maintenance=False):
             if path.exists():
                 path.unlink()
                 changed.append(f'{name}/{relative} (entfernt)')
+        # Festhalten, aus welchem Checkout und Commit der Skill stammt.
         references = target/'references'
         references.mkdir(exist_ok=True)
         location = json.dumps({'factory_root':str(root), 'factory_ref':commit}, ensure_ascii=False, indent=2)+'\n'
@@ -115,7 +167,12 @@ def install(root, revision, destination, maintenance=False):
 
 
 def main():
-    parser=argparse.ArgumentParser(description=__doc__)
+    """Wertet die Kommandozeile aus und installiert für die gewählten KIs.
+
+    Returns:
+        int: Exitcode: 0 bei Erfolg, 2 bei einem Fehler.
+    """
+    parser=argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--factory-root',type=Path,default=Path(__file__).resolve().parents[1])
     parser.add_argument('--factory-ref',default='HEAD')
     parser.add_argument('--for',dest='engine',choices=tuple(SKILL_DIRS)+('both','all'),default='codex',

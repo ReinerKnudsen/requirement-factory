@@ -1,3 +1,4 @@
+"""Der Live-Test selbst: Token speichern und Labels anlegen, mit einem nachgebauten GitHub."""
 from pathlib import Path
 import stat
 import sys

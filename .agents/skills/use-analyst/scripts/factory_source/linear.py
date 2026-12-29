@@ -1,4 +1,9 @@
-"""Linear connector: one team, an OAuth app actor, issues with a label group and comments."""
+"""Connector für Linear: ein Team, ein OAuth-App-Zugang, Issues mit Labelgruppe und Kommentaren.
+
+Linear hat keine REST-API, sondern GraphQL: Jede Anfrage ist ein Text, der genau die
+gewünschten Felder nennt, und geht an dieselbe Adresse. Transport schickt sie ab,
+LinearConnector baut darauf die Methoden aus base.Connector auf.
+"""
 from __future__ import annotations
 
 from datetime import datetime
@@ -17,7 +22,17 @@ CLOSED_STATES = ['completed', 'canceled', 'duplicate']
 
 
 def project_location(url):
-    """Accept exactly https://linear.app/<workspace>/team/<KEY> and return (workspace, KEY)."""
+    """Zerlegt eine Team-URL; erlaubt ist nur https://linear.app/<workspace>/team/<KEY>.
+
+    Args:
+        url (str): URL des Linear-Teams.
+
+    Returns:
+        tuple[str, str]: Workspace und Teamkürzel.
+
+    Raises:
+        AccessError: Wenn die URL anders aufgebaut ist.
+    """
     parsed = urlsplit(url)
     if (parsed.scheme != 'https' or parsed.hostname != 'linear.app' or parsed.port or parsed.username
             or parsed.password or parsed.query or parsed.fragment):
@@ -33,17 +48,43 @@ NoRedirect = no_redirect('Linear')
 
 
 def transport_args(url, token):
+    """Liefert die Argumente für Transport; jeder Connector braucht andere.
+
+    Args:
+        url (str): URL des Linear-Teams.
+        token (str): Zugangstoken der Quelle.
+
+    Returns:
+        tuple: Bei Linear nur der Token, denn die API-Adresse ist fest.
+    """
     return (token,)
 
 
 class Transport:
-    """Sends one GraphQL request and returns its data block, never raw error bodies."""
+    """Schickt eine GraphQL-Anfrage und gibt deren Daten zurück, nie den Rohtext eines Fehlers."""
 
     def __init__(self, token):
+        """Merkt sich den Token und bereitet den HTTP-Zugang vor.
+
+        Args:
+            token (str): Zugangstoken der Quelle.
+        """
         self.token = token
         self.opener = opener('Linear')
 
     def __call__(self, query, variables=None):
+        """Schickt eine Anfrage; dadurch lässt sich das Objekt wie eine Funktion aufrufen.
+
+        Args:
+            query (str): GraphQL-Text.
+            variables (dict | None): Werte für die Platzhalter im GraphQL-Text.
+
+        Returns:
+            dict: Der Inhalt von "data" in der Antwort.
+
+        Raises:
+            AccessError: Bei jedem Fehler, ohne Rohantwort.
+        """
         body = json.dumps({'query': query, 'variables': variables or {}}).encode()
         request = Request(API_URL, data=body, method='POST',
                           headers={'Authorization': 'Bearer ' + self.token,
@@ -71,12 +112,22 @@ IDENTITY = '''query($key: String!) {
 
 
 class LinearConnector(Connector):
-    """Bound to one team; issue 12 in team SLE is SLE-12."""
+    """Verbindung zu genau einem Team; Issue 12 im Team SLE heißt dort SLE-12."""
     name = 'linear'
     token_key = 'LINEAR_ANALYST_TOKEN'
     capabilities = frozenset({'single_phase_enforced', 'threaded_replies', 'push_events'})
 
     def __init__(self, project_url, token, transport=None):
+        """Verbindet sich und prüft Workspace, Team und Identität.
+
+        Args:
+            project_url (str): URL des Teams.
+            token (str): Zugangstoken der Quelle.
+            transport (Callable | None): Ersatz für die Netzwerkschicht, zum Beispiel in Tests.
+
+        Raises:
+            AccessError: Wenn das Team nicht passt oder der Zugang keine App ist.
+        """
         workspace, key = project_location(project_url)
         self.token, self.key = token, key
         self.call = transport or Transport(token)
@@ -89,20 +140,46 @@ class LinearConnector(Connector):
         if self.user.get('app') is not True:
             raise AccessError('Zugang ist kein App-Akteur dieses Workspaces; keine persönliche Anmeldung als Ersatz.')
         self.team = teams[0]
-        # Same keys the dispatcher reads from the GitLab project. Linear knows no repository,
-        # so the default branch comes from the local checkout.
+        # Dieselben Schlüssel, die der Dispatcher vom GitLab-Projekt liest. Linear kennt kein Repository,
+        # deshalb kommt der Hauptbranch aus dem lokalen Checkout.
         self.project = {'id': key, 'web_url': f'https://linear.app/{workspace}/team/{key}'}
         self.workspace = workspace
 
-    # --- addressing -------------------------------------------------------
+    # --- Adressen ---------------------------------------------------------
     def identifier(self, iid):
+        """Bildet die Linear-Kennung aus der Nummer, zum Beispiel "SLE-12".
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+
+        Returns:
+            str: Die Kennung.
+        """
         return f'{self.key}-{positive(iid)}'
 
     def issue_url(self, iid):
+        """Bildet die Webadresse eines Issues.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+
+        Returns:
+            str: Die URL.
+        """
         return f'https://linear.app/{self.workspace}/issue/{self.identifier(iid)}'
 
     def same_issue(self, reference, iid):
-        """Linear issue URLs may carry a title slug: /issue/SLE-12/some-title."""
+        """Prüft, ob ein Verweis auf genau dieses Issue zeigt.
+
+        Linear hängt an die Adresse oft den Titel an: /issue/SLE-12/ein-titel.
+
+        Args:
+            reference (str): Zu prüfende URL.
+            iid (int): Nummer des Feature-Issues.
+
+        Returns:
+            bool: True, wenn beide dasselbe Issue meinen.
+        """
         try:
             value = urlsplit(reference)
             parts = value.path.strip('/').split('/')
@@ -111,8 +188,19 @@ class LinearConnector(Connector):
         except (ValueError, TypeError, AccessError):
             return False
 
-    # --- reading ----------------------------------------------------------
+    # --- Lesen ------------------------------------------------------------
     def _raw_issue(self, iid):
+        """Liest ein Issue so, wie Linear es liefert.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+
+        Returns:
+            dict: Das Issue.
+
+        Raises:
+            AccessError: Wenn es nicht zum gebundenen Team gehört.
+        """
         data = self.call(f'query($id: String!) {{ issue(id: $id) {{ {ISSUE_FIELDS} }} }}', {'id': self.identifier(iid)})
         issue = data.get('issue')
         if not isinstance(issue, dict) or (issue.get('team') or {}).get('key') != self.key:
@@ -121,7 +209,14 @@ class LinearConnector(Connector):
 
     @staticmethod
     def _normalize(issue):
-        """GitLab-like shape: iid, state opened/closed, label names, updated_at."""
+        """Bringt ein Linear-Issue in die gemeinsame Form aller Connectoren.
+
+        Args:
+            issue (dict): Issue, wie Linear es liefert.
+
+        Returns:
+            dict: iid, title, description, state (opened/closed), labels, updated_at und weitere Angaben.
+        """
         closed = any(issue.get(k) for k in ('completedAt', 'canceledAt', 'archivedAt'))
         return {'iid': int(issue['number']), 'identifier': issue['identifier'], 'id': issue['id'],
                 'title': issue.get('title'), 'description': issue.get('description') or '',
@@ -130,14 +225,41 @@ class LinearConnector(Connector):
                 'updated_at': issue['updatedAt']}
 
     def check(self):
+        """Nennt den angemeldeten Bot; das Verbinden selbst hat den Lesezugang schon geprüft.
+
+        Returns:
+            dict: Angaben zu Bot und Team. Schreiben wird nicht ausprobiert.
+        """
         return {'bot': {k: self.user.get(k) for k in ('id', 'name', 'displayName')},
                 'project_id': self.key, 'read_access_verified': True, 'write_access_verified': False}
 
     def show(self, iid):
+        """Liest ein Issue in der gemeinsamen Form.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+
+        Returns:
+            dict: Das Issue.
+        """
         return self._normalize(self._raw_issue(iid))
 
     def _pages(self, query, variables, path):
-        """Follow Linear cursors; path names the connection inside the data block."""
+        """Liest eine Liste über alle Seiten hinweg.
+
+        Linear gibt zu jeder Seite einen "Cursor" zurück, mit dem man die nächste anfragt.
+
+        Args:
+            query (str): GraphQL-Text mit der Variablen $after.
+            variables (dict): Übrige Werte für die Platzhalter.
+            path (tuple[str, ...]): Weg zur Liste in der Antwort, zum Beispiel ("issue", "comments").
+
+        Yields:
+            list[dict]: Die Einträge einer Seite.
+
+        Raises:
+            AccessError: Bei einer unerwarteten Antwort oder mehr als 100 Seiten.
+        """
         after = None
         for _ in range(100):
             data = self.call(query, dict(variables, after=after))
@@ -153,24 +275,43 @@ class LinearConnector(Connector):
         raise AccessError('Mehr als 100 Seiten; Auswahl vor weiterer Verarbeitung begrenzen.')
 
     def comments(self, iid, page=1):
+        """Liest eine Seite Kommentare, so wie Linear sie liefert.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+            page (int): Seitennummer ab 1.
+
+        Returns:
+            dict: Seitennummer, Kommentare und ob es weitere Seiten geben kann.
+
+        Raises:
+            AccessError: Bei einer ungültigen Seitennummer.
+        """
         if page < 1:
             raise AccessError('Positive Seitennummer angeben.')
         query = '''query($id: String!, $after: String) { issue(id: $id) { team { key }
           comments(first: 100, after: $after, orderBy: createdAt) {
             nodes { id body createdAt updatedAt url parent { id } user { id name displayName } }
             pageInfo { hasNextPage endCursor } } } }'''
-        self._raw_issue(iid)  # team binding check before reading the discussion
+        self._raw_issue(iid)  # erst prüfen, ob das Issue zum Team gehört, dann den Dialog lesen
         pages = self._pages(query, {'id': self.identifier(iid)}, ('issue', 'comments'))
         for number, nodes in enumerate(pages, 1):
             if number == page:
                 break
         else:
-            nodes = []  # fewer pages than requested
+            nodes = []  # weniger Seiten vorhanden als angefragt
         nodes = sorted(nodes, key=lambda c: c['createdAt'])
         return {'page': page, 'may_have_more': len(nodes) == 100, 'comments': nodes}
 
     def contributions(self, iid):
-        """All comments; a reply carries the id of the comment it answers."""
+        """Liest alle Kommentare; eine Antwort nennt den Kommentar, auf den sie sich bezieht.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+
+        Returns:
+            list[Contribution]: Die Kommentare, älteste zuerst.
+        """
         query = '''query($id: String!, $after: String) { issue(id: $id) { team { key }
           comments(first: 100, after: $after, orderBy: createdAt) {
             nodes { id body createdAt parent { id } user { id name displayName } botActor { id name } }
@@ -192,6 +333,14 @@ class LinearConnector(Connector):
         return sorted(result, key=lambda c: c.created_at)
 
     def history(self, iid):
+        """Liest den Änderungsverlauf eines Issues; daraus geht hervor, wer ein Label gesetzt hat.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+
+        Yields:
+            dict: Ein Verlaufseintrag nach dem anderen.
+        """
         query = '''query($id: String!, $after: String) { issue(id: $id) {
           history(first: 100, after: $after) {
             nodes { id createdAt addedLabelIds removedLabelIds actor { id app } botActor { id } }
@@ -200,7 +349,19 @@ class LinearConnector(Connector):
             yield from nodes
 
     def label_ids(self, names):
-        """Team label first, workspace label otherwise; ambiguous names are refused."""
+        """Übersetzt Labelnamen in die Kennungen von Linear.
+
+        Ein Label des Teams hat Vorrang vor einem gleichnamigen Label des Workspaces.
+
+        Args:
+            names (list[str]): Labelnamen.
+
+        Returns:
+            dict[str, str]: Name und Kennung.
+
+        Raises:
+            AccessError: Wenn ein Label nicht eingerichtet ist.
+        """
         query = '''query($names: [String!], $after: String) {
           issueLabels(first: 100, after: $after, filter: { name: { in: $names } }) {
             nodes { id name isGroup team { key } } pageInfo { hasNextPage endCursor } } }'''
@@ -222,8 +383,22 @@ class LinearConnector(Connector):
                 raise AccessError(f'Label {name} ist im Team {self.key} nicht eingerichtet.')
         return result
 
-    # --- writing ----------------------------------------------------------
+    # --- Schreiben --------------------------------------------------------
     def write(self, iid, kind, body, expected=None):
+        """Schreibt einen Kommentar oder ersetzt die Beschreibung.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+            kind (str): "comment" für einen Kommentar, sonst wird die Beschreibung ersetzt.
+            body (str): Neuer Text.
+            expected (str | None): Zuletzt gelesener Stand (updatedAt) des Issues.
+
+        Returns:
+            dict: Antwort von Linear.
+
+        Raises:
+            AccessError: Wenn der Text unzulässig ist oder das Issue inzwischen geändert wurde.
+        """
         guard_text(body, self.token)
         current = self._raw_issue(iid)
         if kind == 'comment':
@@ -233,10 +408,23 @@ class LinearConnector(Connector):
             return self._success(data, 'commentCreate')
         if not expected or current.get('updatedAt') != expected:
             raise AccessError('Issue wurde zwischenzeitlich geändert; neu lesen und Entwurf abgleichen.')
-        # Like GitLab, Linear offers no compare-and-swap here; the session must coordinate writers.
+        # Wie GitLab kann Linear nicht "nur ändern, wenn unverändert"; die Sitzung muss die Schreiber abstimmen.
         return self._update(current['id'], {'description': body})
 
     def phase(self, iid, name, expected):
+        """Setzt ein Phasenlabel und entfernt die anderen Phasenlabels.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+            name (str): Neue Phase.
+            expected (str | None): Zuletzt gelesener Stand (updatedAt) des Issues.
+
+        Returns:
+            dict: Das Issue nach der Änderung.
+
+        Raises:
+            AccessError: Bei unbekannter Phase oder zwischenzeitlich geändertem Issue.
+        """
         if name not in PHASES:
             raise AccessError('Unbekannte RE-Phase.')
         current = self.show(iid)
@@ -248,6 +436,19 @@ class LinearConnector(Connector):
         return self.labels(iid, [name], remove)
 
     def labels(self, iid, add, remove):
+        """Fügt Labels hinzu und entfernt Labels, beides in einer einzigen Anfrage.
+
+        Args:
+            iid (int): Nummer des Feature-Issues.
+            add (list[str]): Labels, die dazukommen.
+            remove (list[str]): Labels, die wegfallen.
+
+        Returns:
+            dict: Das Issue nach der Änderung.
+
+        Raises:
+            AccessError: Wenn kein Label oder ein ungültiger Name angegeben ist.
+        """
         names = list(add) + list(remove)
         if not names:
             raise AccessError('Mindestens ein hinzuzufügendes oder zu entfernendes Label angeben.')
@@ -263,6 +464,15 @@ class LinearConnector(Connector):
         return self._update(current['id'], changes)
 
     def _update(self, issue_id, changes):
+        """Ändert ein Issue.
+
+        Args:
+            issue_id (str): Interne Kennung von Linear, nicht die Nummer.
+            changes (dict): Zu ändernde Felder.
+
+        Returns:
+            dict: Das Issue nach der Änderung in der gemeinsamen Form.
+        """
         data = self.call(f'''mutation($id: String!, $input: IssueUpdateInput!) {{
           issueUpdate(id: $id, input: $input) {{ success issue {{ {ISSUE_FIELDS} }} }} }}''',
                          {'id': issue_id, 'input': changes})
@@ -271,14 +481,39 @@ class LinearConnector(Connector):
 
     @staticmethod
     def _success(data, name):
+        """Prüft, dass Linear eine Änderung bestätigt hat.
+
+        Args:
+            data (dict): Antwortdaten.
+            name (str): Name der GraphQL-Operation.
+
+        Returns:
+            dict: Das Ergebnis der Operation.
+
+        Raises:
+            AccessError: Wenn die Bestätigung fehlt.
+        """
         result = data.get(name)
         if not isinstance(result, dict) or result.get('success') is not True:
             raise AccessError('Linear hat die Änderung nicht bestätigt.')
         return result
 
-    # --- dispatcher support ----------------------------------------------
+    # --- Unterstützung für den Dispatcher ----------------------------------
     def candidates(self, enabled_at, label=ENTRY):
-        """Yield (number, history id) for a new human-set `label` (default RE-Eingang), as GitLab does."""
+        """Sucht offene Issues, bei denen ein Mensch das Startlabel zuletzt gesetzt hat.
+
+        Das Label muss die einzige RE-Phase sein. Labels, die eine App gesetzt hat, zählen nicht.
+
+        Args:
+            enabled_at (str): Zeitpunkt (ISO); ältere Ereignisse zählen nicht.
+            label (str): Gesuchtes Label.
+
+        Yields:
+            tuple[int, str]: Issue-Nummer und Kennung des Verlaufseintrags.
+
+        Raises:
+            ValueError: Wenn Linear ein Issue eines anderen Teams liefert.
+        """
         query = f'''query($key: String!, $after: String) {{
           issues(first: 100, after: $after, filter: {{
             team: {{ key: {{ eq: $key }} }},
@@ -302,10 +537,10 @@ class LinearConnector(Connector):
                     event = max(relevant, key=lambda h: h['createdAt'])
                     actor = event.get('actor') or {}
                 elif label != ENTRY:
-                    continue  # an approval is always a later change, never part of creating the issue
+                    continue  # eine Freigabe ist immer eine spätere Änderung, nie Teil des Anlegens
                 else:
-                    # Linear writes no history entry for labels set while creating the issue:
-                    # then the creation itself is the RE-Eingang event.
+                    # Linear schreibt keinen Verlaufseintrag für Labels, die beim Anlegen des Issues gesetzt werden:
+                    # Dann ist das Anlegen selbst das RE-Eingang-Ereignis.
                     event = {'id': raw['id'], 'createdAt': raw.get('createdAt') or '',
                              'addedLabelIds': [label_id]}
                     actor = raw.get('creator') or {}
@@ -318,4 +553,4 @@ class LinearConnector(Connector):
                     yield issue['iid'], event['id']
 
 
-Analyst = LinearConnector  # name the older helper and dispatcher use
+Analyst = LinearConnector  # unter diesem Namen verwenden ihn der ältere Helfer und der Dispatcher

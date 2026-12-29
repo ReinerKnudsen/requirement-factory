@@ -1,3 +1,4 @@
+"""Mistral Vibe als Worker: Einstellungen, Rechte und die Übersetzung seiner Ausgabe; ohne echten Aufruf der KI."""
 import importlib.util
 import json
 from pathlib import Path

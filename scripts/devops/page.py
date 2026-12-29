@@ -1,4 +1,8 @@
-"""The page with copy buttons: one file, no network access, works by double click."""
+"""Baut die Seite mit den Kopierknöpfen: eine einzige Datei, ohne Netzzugriff, per Doppelklick zu öffnen.
+
+Der größte Teil übersetzt Markdown in HTML, und zwar nur die wenigen Formen, die PBIs verwenden.
+Das Gerüst der Seite steht unten in PAGE; render() setzt die Inhalte ein.
+"""
 from __future__ import annotations
 
 from html import escape
@@ -10,8 +14,25 @@ FIELDS = (('Title', 'title'), ('Description', 'description'), ('Acceptance Crite
 
 
 def inline(text):
+    """Übersetzt Formatierung innerhalb einer Zeile: fett, Code und Links.
+
+    Args:
+        text (str): Der zu verarbeitende Text.
+
+    Returns:
+        str: HTML; Sonderzeichen sind maskiert.
+    """
+
     def code(match):
-        # HTML would swallow the spaces of a test value such as `  Am   Markt `.
+        """Setzt ein Stück Code und erhält dabei seine Leerzeichen.
+
+        Args:
+            match (re.Match): Fundstelle in Backticks.
+
+        Returns:
+            str: HTML.
+        """
+        # HTML würde die Leerzeichen eines Testwerts wie `  Am   Markt ` verschlucken.
         return '<code>' + re.sub(r'^ | $|(?<= ) | (?= )', '\u00a0', match[1]) + '</code>'
 
     text = escape(text.replace(r'\|', '|'), quote=False)
@@ -23,7 +44,16 @@ def inline(text):
 
 
 def bullets(lines):
-    """Nested lists from (indent, marker, text)."""
+    """Baut verschachtelte Listen.
+
+    Die Funktion ruft sich für jede tiefer eingerückte Gruppe selbst auf.
+
+    Args:
+        lines (list[tuple[int, str, str]]): Einrückung, Aufzählungszeichen und Text.
+
+    Returns:
+        str: HTML.
+    """
     tag = 'ol' if lines[0][1][0].isdigit() else 'ul'
     result, index = [f'<{tag}>'], 0
     while index < len(lines):
@@ -37,6 +67,14 @@ def bullets(lines):
 
 
 def table(lines):
+    """Baut eine Tabelle; die erste Zeile ist der Kopf.
+
+    Args:
+        lines (list[str]): Zeilen der Markdown-Tabelle.
+
+    Returns:
+        str: HTML.
+    """
     rows = [[cell.strip() for cell in CELL.split(line.strip())[1:-1]] for line in lines]
     head, body = rows[0], [r for r in rows[1:] if not all(re.fullmatch(r':?-+:?', c) for c in r)]
     style = ' style="border:1px solid #999;padding:4px;text-align:left;vertical-align:top"'
@@ -45,12 +83,20 @@ def table(lines):
 
 
 def to_html(markdown):
-    """The few Markdown forms PBIs use: paragraphs, headings, nested lists, tables, code, bold, links."""
+    """Übersetzt die Markdown-Formen der PBIs: Absätze, Überschriften, Listen, Tabellen, Code, fett, Links.
+
+    Args:
+        markdown (str): Markdown-Text.
+
+    Returns:
+        str: HTML.
+    """
     result = []
     for block in re.split(r'\n\s*\n', markdown.strip()):
         kind, lines = None, []
 
         def close():
+            """Schließt den gesammelten Abschnitt ab und hängt sein HTML an das Ergebnis."""
             if kind == 'list':
                 result.append(bullets(lines))
             elif kind == 'table':
@@ -61,7 +107,7 @@ def to_html(markdown):
         for line in block.splitlines():
             bullet = BULLET.fullmatch(line)
             now = 'list' if bullet else 'table' if line.startswith('|') else 'heading' if line.startswith('#') else 'text'
-            if kind == 'list' and now == 'text' and line.startswith(' '):  # a wrapped list entry
+            if kind == 'list' and now == 'text' and line.startswith(' '):  # ein umgebrochener Listenpunkt
                 lines[-1] = (*lines[-1][:2], lines[-1][2] + ' ' + line.strip())
                 continue
             if now != kind:
@@ -76,6 +122,16 @@ def to_html(markdown):
 
 
 def render(feature, commit, items):
+    """Baut die fertige Seite.
+
+    Args:
+        feature (str): Titel des Features.
+        commit (str): Commit, aus dem die PBIs stammen.
+        items (list[Item]): Die PBIs.
+
+    Returns:
+        str: HTML der ganzen Seite.
+    """
     entries = []
     for number, item in enumerate(items, 1):
         fields = []

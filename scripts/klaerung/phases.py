@@ -1,4 +1,6 @@
-"""Which phase label the RE may set next (feature-vorgang.md, DEC-018). All other changes belong to the workers.
+"""Welches Phasenlabel der RE als Nächstes setzen darf (feature-vorgang.md, DEC-018).
+
+Alle anderen Wechsel gehören den Workern.
 
     ohne Label             -> RE-Eingang                  Analyst beginnt
     RE-Analyse             -> RE-Umfang-bestaetigt        Requirements Designer beginnt
@@ -15,11 +17,30 @@ NEXT = {None: ENTRY, 'RE-Analyse': APPROVAL, 'RE-Umfang-zur-Sichtung': APPROVAL,
 
 
 def next_phase(phase):
+    """Nennt den nächsten Schritt des RE.
+
+    Args:
+        phase (str | None): Aktuelle Phase; None bedeutet: noch kein Label.
+
+    Returns:
+        str | None: Das nächste Label oder None, wenn der RE nicht am Zug ist.
+    """
     return NEXT.get(phase)
 
 
 def checked_step(labels, target):
-    """Refuse every label change that is not the RE's next step."""
+    """Lehnt jeden Labelwechsel ab, der nicht der nächste Schritt des RE ist.
+
+    Args:
+        labels (list[str]): Labels des Issues.
+        target (str | None): Gewünschtes Label.
+
+    Returns:
+        str: Das erlaubte Label.
+
+    Raises:
+        AccessError: Wenn der Schritt nicht vorgesehen ist oder mehrere RE-Labels gesetzt sind.
+    """
     phases = [name for name in labels if name in PHASES]
     if len(phases) > 1:
         raise AccessError(f'Das Issue trägt mehrere RE-Labels ({", ".join(phases)}). Bitte dort eines stehen lassen.')
