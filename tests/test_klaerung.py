@@ -405,6 +405,19 @@ class ChatTests(PbiCase):
         self.assertEqual(second['question'], 'Seit deiner letzten Antwort geändert: features/12/dialog.md. '
                                              'Lies diese Dateien bei Bedarf neu.\n\nUnd jetzt?')
 
+    def test_without_its_own_command_the_engine_of_the_project_answers(self):
+        program = Path(self.enterContext(tempfile.TemporaryDirectory())) / 'codex'
+        program.write_text(f'#!{sys.executable}\nimport json, sys\nsys.stdin.read()\n'
+                           "print(json.dumps({'type': 'item.completed', 'item': {'type': 'agent_message', 'text': ' '.join(sys.argv[1:])}}))\n"
+                           "print(json.dumps({'type': 'turn.completed'}))\n", encoding='utf-8')
+        program.chmod(0o755)
+        self.chat = Chat(self.workspace)
+        self.addCleanup(self.chat.close)
+        with patch.dict(os.environ, PATH=f'{program.parent}{os.pathsep}{os.environ["PATH"]}'):
+            state = self.ask('Passt das zusammen?')
+        self.assertEqual(state['error'], '')
+        self.assertIn('--sandbox read-only', state['messages'][-1]['text'])
+
     def test_failures_are_shown_and_the_next_question_works(self):
         self.assertIn('kaputt', self.ask('stumm')['error'])
         self.assertIn('Codex meldet: „', self.ask('fehler')['error'])
