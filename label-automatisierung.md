@@ -149,6 +149,8 @@ Im Ordner des Fachprojekts ausführen. Der Prüfbefehl startet keine KI und änd
 python3 ../requirement-factory/scripts/factory_check.py
 ```
 
+Mit `--mit-ki` bekommt danach jedes verwendete Codex-Modell einen winzigen Auftrag mit den Rechten eines Workers. So zeigt sich, ob das Konto die Modelle verwenden darf.
+
 Er prüft Python, Projektzuordnung, Git, KI-Anmeldung, Projektbot samt Merge-Recht, Phasenlabels, den persönlichen Zugang und die Grenzen der Worker. Jede Zeile mit `FEHLT` sagt, was zu tun ist.
 
 ## Welches Modell ein Worker bekommt

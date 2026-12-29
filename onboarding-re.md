@@ -133,6 +133,8 @@ python3 ../requirement-factory/scripts/factory_dispatch.py --project-root . watc
 
 Der erste Befehl nennt alles, was noch fehlt. Der zweite lässt die Worker für die eigenen Issues laufen, siehe [Lokaler Starter](label-automatisierung.md#lokaler-starter-ohne-server-und-ohne-ci). Läuft er, entfallen die ausdrücklichen Aufträge an die Session im nächsten Abschnitt.
 
+Beim ersten Einsatz in der Firma führt Codex durch Einrichtung, Prüfung und Probelauf: [Prüfauftrag](erster-einsatz.md).
+
 ## 8. Einen echten gemeinsamen Durchlauf machen
 
 1. Beide REs öffnen dasselbe geeignete Feature-Issue und abonnieren es. Klären, welche Analysten-Session dieses Issue gerade schreibend bearbeitet.

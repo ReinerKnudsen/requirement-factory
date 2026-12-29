@@ -1,7 +1,9 @@
 #!/usr/bin/env python3
 """Prüft auf diesem Rechner, ob alles für den lokalen Starter (watch) bereit ist.
 
-Aufruf im Ordner des Fachprojekts. Es startet keine KI und ändert nichts in der Quelle.
+Aufruf im Ordner des Fachprojekts. Es startet keine KI und ändert nichts in der Quelle. Mit
+--mit-ki bekommt zusätzlich jedes verwendete Codex-Modell einen winzigen Auftrag; auch der ändert
+nichts, verbraucht aber etwas Kontingent.
 Beispiel für die Ausgabe:
 
     ok      Python 3.12
@@ -46,22 +48,56 @@ class Problem(Exception):
     """Etwas fehlt; der Text sagt, was zu tun ist."""
 
 
-def run(*command, cwd=None, timeout=90):
+def run(*command, cwd=None, timeout=90, text=None):
     """Führt ein Programm aus; ein Start- oder Zeitfehler gilt als Exitcode 1.
 
     Args:
         *command (str): Programm mit Argumenten.
         cwd (Path | None): Arbeitsordner.
         timeout (int): Höchstdauer in Sekunden.
+        text (str | None): Standardeingabe; None gibt nichts ein.
 
     Returns:
         CompletedProcess: Exitcode und Ausgabe.
     """
     try:
-        return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout,
-                              stdin=subprocess.DEVNULL)
+        given = {'stdin': subprocess.DEVNULL} if text is None else {'input': text}
+        return subprocess.run(command, cwd=cwd, capture_output=True, text=True, timeout=timeout, **given)
     except (OSError, subprocess.TimeoutExpired) as error:
         return subprocess.CompletedProcess(command, 1, '', str(error))
+
+
+def read_events(output):
+    """Liest die JSON-Zeilen, die Codex mit --json ausgibt; andere Zeilen zählen nicht.
+
+    Args:
+        output (str): Ausgabe von Codex.
+
+    Returns:
+        list[dict]: Die Ereignisse.
+    """
+    events = []
+    for line in output.splitlines():
+        try:
+            event = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(event, dict):
+            events.append(event)
+    return events
+
+
+def failure(events):
+    """Sucht die letzte Fehlermeldung.
+
+    Args:
+        events (list[dict]): Ereignisse aus read_events.
+
+    Returns:
+        str: Die Meldung; leer, wenn es keine gibt.
+    """
+    texts = [e.get('message') or (e.get('error') or {}).get('message') for e in events if e.get('type') in ('error', 'turn.failed')]
+    return next((str(text) for text in reversed(texts) if text), '')
 
 
 class Check:
@@ -231,6 +267,37 @@ class Check:
         push = 'auch selbst pushen' if 'login' in worked else 'das Pushen übernimmt der Starter'
         return f'Worker erreichen nur {", ".join(hosts)} und können committen; {push}'
 
+    def trial(self):
+        """Gibt jedem Codex-Modell der Tabelle einen winzigen Auftrag, mit den Rechten eines Workers.
+
+        So zeigt sich vor dem ersten Feature, ob das Konto die Modelle verwenden darf und ob ein echter
+        Worker den Bothelfer aufrufen kann.
+
+        Returns:
+            str: Die Modelle, die geantwortet haben.
+
+        Raises:
+            Problem: Wenn ein Modell nicht antwortet oder den Bothelfer nicht aufrufen konnte.
+        """
+        import factory_engine as engines
+        import factory_models as models
+        table = models.load(self.root)
+        choices = {c.model: c for c in (models.choose(self.root, self.cfg.engine, task, table) for task in table['tasks'])
+                   if c.engine == 'codex'}
+        hosts = engines.hosts_of(self.cfg.url, self.cfg.repository or self.cfg.url)
+        order = (f'Führe genau diesen einen Befehl aus und ändere nichts: '
+                 f'python3 "{SKILL_SCRIPTS / "analyst_source.py"}" --project-root "{self.root}" check\n'
+                 'Antworte danach nur mit dem Wort: fertig')
+        for model, choice in choices.items():
+            done = run(*engines.command('codex', self.root, hosts=hosts, choice=choice), cwd=self.root, timeout=300, text=order)
+            events = read_events(done.stdout)
+            if done.returncode:
+                raise Problem(f'{model} hat nicht gearbeitet: {failure(events) or done.stderr.strip()[-300:]}')
+            if not any(item.get('type') == 'command_execution' and item.get('exit_code') == 0
+                       and 'analyst_source.py' in item.get('command', '') for item in (e.get('item') or {} for e in events)):
+                raise Problem(f'{model} antwortet, konnte den Bothelfer aber nicht aufrufen.')
+        return ', '.join(choices) or 'kein Codex-Modell in Verwendung'
+
     def connections(self):
         """Prüft, dass keine persönlichen MCP-Anbindungen für Worker offenstehen.
 
@@ -253,6 +320,9 @@ class Check:
         return 'keine'
 
 
+# Nur mit --mit-ki, nach allen anderen.
+TRIAL = ('Echter Lauf je Modell', 'trial', True)
+
 # (Titel, Methode, dürfen die weiteren Schritte nach einem Fehler noch laufen)
 STEPS = (
     ('Projekt', 'project', False),
@@ -268,12 +338,13 @@ STEPS = (
 )
 
 
-def check(root, say=print):
+def check(root, say=print, with_ai=False):
     """Führt alle Prüfungen der Reihe nach aus.
 
     Args:
         root (Path): Wurzelordner des Fachprojekts.
         say (Callable): Ausgabe je Zeile; ohne Angabe print.
+        with_ai (bool): True lässt am Ende jedes Codex-Modell einmal arbeiten, wenn sonst nichts fehlt.
 
     Returns:
         bool: True, wenn nichts fehlt.
@@ -281,7 +352,9 @@ def check(root, say=print):
     sys.path.insert(0, str(SKILL_SCRIPTS))
     from factory_source.common import AccessError
     checks, complete = Check(root), True
-    for title, method, optional in STEPS:
+    for title, method, optional in STEPS + ((TRIAL,) if with_ai else ()):
+        if method == 'trial' and not complete:
+            break
         try:
             say(f'ok      {title}: {getattr(checks, method)()}')
         except (Problem, AccessError, ValueError) as error:
@@ -290,6 +363,8 @@ def check(root, say=print):
             if not optional:
                 say('        Die weiteren Prüfungen folgen, sobald das behoben ist.')
                 break
+    if with_ai and not complete:
+        say('        Der echte Lauf folgt, sobald sonst nichts mehr fehlt.')
     return complete
 
 
@@ -304,12 +379,13 @@ def main(argv=None):
     """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--project-root', type=Path, default=Path.cwd(), help='Ordner des Fachprojekts; ohne Angabe der aktuelle')
+    parser.add_argument('--mit-ki', action='store_true', help='Zusätzlich jedes Codex-Modell einmal kurz arbeiten lassen')
     args = parser.parse_args(argv)
     if sys.version_info < OLDEST_PYTHON:
         print(f'FEHLT   Python {".".join(map(str, OLDEST_PYTHON))} oder neuer; gefunden: {sys.version.split()[0]}')
         return 1
     print(f'ok      Python {sys.version.split()[0]}')
-    complete = check(args.project_root.resolve())
+    complete = check(args.project_root.resolve(), with_ai=args.mit_ki)
     print('\nAlles bereit. Der Starter kann laufen.' if complete else '\nNoch nicht bereit. Bitte die Zeilen mit FEHLT beheben und erneut prüfen.')
     return 0 if complete else 1
 

@@ -1,4 +1,5 @@
 """The UI-Designer with a real git repository, but without inference: when he starts, and what an acceptance does."""
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -6,7 +7,7 @@ import unittest
 from unittest.mock import patch
 
 sys.path.insert(0,str(Path(__file__).resolve().parent))
-from test_factory_watch import BOT,RE,Project,d
+from test_factory_watch import BOT,RE,START,Project,d
 import factory_dialog as dialog
 import factory_integrator as integrator
 import factory_ui as ui
@@ -85,6 +86,44 @@ class UiTests(Project):
         self.steps.append((None,d.ALIGNED));self.accept();self.rounds(starter)
         self.assertEqual((self.phase(),self.roles().count(ui.ROLE)),([d.ACCEPTED],3))
         self.assertFalse(self.starter(lambda *_:self.fail('started')).round())
+
+    def test_the_command_watch_starts_every_role(self):
+        """The whole way through main(): what a server does on GitHub, the local starter does alone."""
+        source=self.source;source.add(1);source.add(2,assignee='ben')
+        self.git(self.root,'remote','set-url','--push','origin',str(self.origin))
+        ran=[]
+        def run_worker(path,run_id,role,engine,folder,prompt,log,begin,command=None,hosts=(),measure=None):
+            begin();task=measure.task;ran.append((role,task))
+            if task=='junior':
+                log.write_text(json.dumps({'type':'item.completed','item':{'type':'agent_message','text':'Was heißt Retoure?'}}))
+            files,comment={
+                'analyse':({'modell.md':'Entwurf'},'F1.1: Welche Farbe?'),
+                'answer':({'modell.md':'Stand'},'Alles klar.'),
+                'design':({README:NEEDED,'pbis/feature-1/PBI-1-01-annehmen.md':'PBI'},dialog.REACH_LABEL+' #2'),
+                'concept-sync':(None,d.ALIGNED),'junior-findings':(None,d.JUNIOR_REVIEWED),
+                'ui-design':({DRAFT+'ablauf.html':'Skizze'},ui.UI_REPORT+'\nStufe 1'),
+                'integrate':(None,d.CHECK_NOTE)}.get(task,(None,None))
+            if files:self.save(Path(folder),files)
+            if comment:source.say(1,BOT,comment)
+        acts=[lambda:source.label(1,'RE-Eingang'),lambda:source.say(1,RE,'F1.1: rot'),
+              lambda:source.label(1,'RE-Umfang-bestaetigt'),self.accept]
+        def forever(starter,interval,health):
+            for act in acts:
+                act()
+                for _ in range(10):
+                    if not starter.round():break
+            raise KeyboardInterrupt
+        bound=(source,Path('/helper.py'),source.project['web_url'],str(self.origin),ValueError,True,'codex')
+        with patch.object(d,'connect',return_value=bound),patch.object(d.activity,'location',return_value=self.path),\
+             patch.object(d,'run_worker',side_effect=run_worker),patch.object(d.watching,'stop_on_signal'),\
+             patch.object(d.watching,'forever',side_effect=forever),patch.object(d,'setup',return_value={'enabled_at':START}):
+            self.assertEqual(d.main(['--project-root',str(self.root),'--worktrees-root',str(self.temp/'trees'),
+                                     '--assignee','anna','--integrator','watch']),130)
+        tasks=[task for _,task in ran]
+        self.assertEqual([t for t in tasks if t!='integrate'],
+                         ['analyse','answer','design','concept-sync','junior','junior-findings','ui-design'])
+        self.assertIn('integrate',tasks)
+        self.assertEqual(self.phase(),[ui.PHASE])
 
     def test_without_need_nothing_starts(self):
         for readme in ('UI: nicht nötig, weil nur das System prüft.','Ältere Übersicht ohne Zeile'):
