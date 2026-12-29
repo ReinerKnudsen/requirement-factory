@@ -218,13 +218,12 @@ class Chat:
             command (Callable | None): Ersatz für die Befehlszeile der KI, zum Beispiel in Tests.
         """
         self.workspace = workspace
-        self.command = command
         self.engine = workspace.config.engine
         try:  # das Projekt kann dem Chat eine eigene KI geben
             self.engine = models.provider(workspace.root, self.engine, 'chat')
         except (ValueError, AttributeError):
             pass  # eine fehlerhafte Tabelle wird mit der ersten Frage gemeldet
-        command = command or partial(chat_command, workspace.root)
+        self.command = command or partial(chat_command, workspace.root)
         self.lock = threading.Lock()
         self.folder = None
         self.files = {}
